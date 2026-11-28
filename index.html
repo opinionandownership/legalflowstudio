@@ -203,7 +203,7 @@ const TYPES = {
   sale:"Sale Deed", settlement:"Settlement Deed", release:"Release Deed", gift:"Gift Deed",
   partition:"Partition Deed", will:"Will", poa:"Power of Attorney", patta:"Patta / Revenue",
   death:"Death / Legal Heir", mortgage:"MODT / Mortgage", discharge:"Discharge Receipt",
-  agreement:"Sale Agreement", ec:"Encumbrance Cert.", tax:"Property Tax", eb:"EB Card / Receipt", declaration:"Declaration Deed", salecon:"Sale cum Construction Agreement", cancellation:"Cancellation Deed", jv:"Joint Venture Agreement", mou:"Memorandum of Understanding", exchange:"Exchange Deed", possession:"Possession Certificate", rera:"RERA Certificate", layout:"Layout Plan / Planning Permit", generic:"Other"
+  agreement:"Sale Agreement", ec:"Encumbrance Cert.", tax:"Property Tax", eb:"EB Card / Receipt", declaration:"Declaration Deed", salecon:"Sale cum Construction Agreement", cancellation:"Cancellation Deed", jv:"Joint Venture Agreement", mou:"Memorandum of Understanding", allotment:"Allotment Order", uds:"UDS Letter", lod:"Document Acknowledgement Letter", tripartite:"Tripartite Agreement", building:"Building Plan", rectification:"Rectification Deed", exchange:"Exchange Deed", possession:"Possession Certificate", rera:"RERA Certificate", layout:"Layout Plan / Planning Permit", generic:"Other"
 };
 const MARKS = {"":"None", yellow:"Yellow – not produced", red:"Red – exclude"};
 const HLCSS = {yellow:"#ffff00", green:"#00ff00", cyan:"#00ffff", magenta:"#ff00ff"};
@@ -426,7 +426,7 @@ const COPY_RE = /^(original|copy|photo ?copy|xerox|certified copy|true copy|atte
 // "S.No.50/1 – 35.5 Cents" → "S.No.50/1 measuring with an extent of 35.5 Cents"
 // (only a dash with a space around it, or an en/em dash, is replaced, so survey numbers like 12-3 stay as they are)
 // an area: "35.5 Cents", "1200 Sq.ft.", "1 Acre 59 Cents", "Acre 1.05 Cents", "0.44 Hectare", "2 Grounds" …
-const AREA_AHEAD = String.raw`(?=(?:(?:Acres?|Ac\.?|Hec(?:tares?)?\.?)\s*)?\d[\d.,½¼¾\/]*\s*(?:Sq\.?\s?(?:ft|feet|Mtrs?|Meters?|Metres?|Yds?|Yards?)|Cents?|Acres?|Ac\b|Hectares?|Hec\b|Ares?|Grounds?|Guntas?|Kuzhi)\b)`;
+const AREA_AHEAD = String.raw`(?=(?:(?:Acres?|Ac\.?|Hec(?:tares?)?\.?)\s*)?\d[\d.,½¼¾\/]*(?:\s?[½¼¾])?\s*(?:Sq\.?\s?(?:ft|feet|Mtrs?|Meters?|Metres?|Yds?|Yards?)|Cents?|Acres?|Ac\b|Hectares?|Hec\b|Ares?|Grounds?|Guntas?|Kuzhi)\b)`;
 const DASH = String.raw`(?:\s*[–—]\s*|\s+-\s*|\s*-\s+)`;
 // "S.No.50/1 – 35.5 Cents" → "S.No.50/1 measuring with an extent of 35.5 Cents"; "– Plot No.15" → "bearing Plot No.15";
 // any other dash stays exactly as written
@@ -464,9 +464,15 @@ function dropCombinedModt(d){
 function detectType(d){
   const s = d.toLowerCase();
   if(/\brera\b|real\s+estate\s+regulat/.test(s)) return "rera";
+  if(/allotment\s+(?:order|letter)|re[-\s]?allotment/.test(s)) return "allotment";
+  if(/\buds\s+letter/.test(s)) return "uds";
+  if(/document\s+acknowledge?ment\s+letter|\blod\b|list\s+of\s+documents?\s+deposited/.test(s)) return "lod";
+  if(/tripartite/.test(s)) return "tripartite";
+  if(/building\s+(?:plan|permit|approval|sanction)|planning\s+permission\s+for\s+(?:the\s+)?(?:construction|building)/.test(s)) return "building";
+  if(/rectification/.test(s)) return "rectification";
   if(/layout\s+(?:plan|approval|copy|map|sanction)|approved\s+layout|planning\s+permit|\bppd\s*\/?\s*l\.?\s*o\b|^\s*layout\b/.test(s) && !/sale\s+deed|settlement|gift\s+deed|release/.test(s)) return "layout";
   if(/\beb\b|electricity|consumption card|current consumption|service connection|\btneb\b|tangedco/.test(s)) return "eb";
-  if(/sale\s*(?:cum|and|&|-)\s*construction|construction\s*(?:cum|and|&)\s*sale|agreement\s+for\s+sale[\s,]+(?:development\s+and\s+)?construction/.test(s)) return "salecon";
+  if(/sale\s*(?:cum|and|&|-)\s*construction|construction\s*(?:cum|and|&)\s*sale|agreement\s+for\s+sale(?:\s+of\s+land)?[\s,]+(?:development\s+and\s+)?construction/.test(s)) return "salecon";
   if(/declaration/.test(s)) return "declaration";
   if(/exchange\s+deed|deed\s+of\s+exchange/.test(s)) return "exchange";
   if(/possession\s+certificate/.test(s)) return "possession";
@@ -629,6 +635,8 @@ async function readDocx(file){
 /* ---------- template drafting ---------- */
 function partiesOf(d){
   let X="", Y="";
+  const D0 = String(d||"");
+  d = D0.replace(/\s*\(?\s*(?:Adj\w*\.?\s*)?Doc(?:ument)?\.?\s*No\.?\s*:?\s*\d+\s*(?:\/|of)\s*\d{4}\s*\)?/gi, " ").replace(/\s{2,}/g, " ").trim();      // "… in favour of Mr.A Doc.No.1067/2004": the number is not part of the name
   const m = d.match(/(?:executed|issued|given|granted)\s+by\s+(?:the\s+)?(.+?)\s+(?:to\s+)?(?:and\s+)?in\s+favou?r\s+of\s+(.+?)(?=\s*\(|\s+vide\b|\s+dated\b|\s+for\s+the\b|$)/i);
   if(m){ X=m[1].trim(); Y=m[2].trim(); }
   else{
@@ -642,11 +650,11 @@ function partiesOf(d){
     // the appointed person's name only: the "as a lawful power agent …" words come from the format, not the list
     Y = Y.replace(/\s+(?:as\s+(?:a|an|his|her|their|the)\s+)?(?:lawful\s+)?power\s+agent\b.*$/i, "").trim();
   }
-  const adj = (d.match(/\b(adjudicatory|adjudication)\b/i) || [])[1];
-  const dn = d.match(/Doc(?:ument)?\.?\s*No\.?\s*:?\s*(\d+)\s*(?:\/|of)\s*(\d{4})/i)
-          || (adj ? d.match(/Adj\w*\.?\s*(?:Doc(?:ument)?\.?\s*)?No\.?\s*:?\s*(\d+)\s*(?:\/|of)\s*(\d{4})/i) : null);
+  const adj = (D0.match(/\b(adjudicatory|adjudication)\b/i) || [])[1];
+  const dn = D0.match(/Doc(?:ument)?\.?\s*No\.?\s*:?\s*(\d+)\s*(?:\/|of)\s*(\d{4})/i)
+          || (adj ? D0.match(/Adj\w*\.?\s*(?:Doc(?:ument)?\.?\s*)?No\.?\s*:?\s*(\d+)\s*(?:\/|of)\s*(\d{4})/i) : null);
   const pn = d.match(/Patta\s*(?:No\.?|bearing\s+No\.?)?\s*(\d+)/i);
-  const iss = d.match(/issued\s+by\s+(.+?)(?=\s*\(|\s+vide\b|\s+dated\b|\s+to\s+|\s+in\s+favou?r|\s*[-–,;:]?\s+(?:the\s+)?(?:legal\s*heirs?|L\.?R\.?s?\b|heirs\b|survived\s+by|leaving\s+behind|namely|viz)|$)/i);
+  const iss = d.match(/issued\s+by\s+(.+?)(?=\s*\(|\s+vide\b|\s+dated\b|\s+to\s+|\s+in\s+favou?r|\s+in\s+the\s+name\s+of\b|\s+for\s+the\b|\s*[-–,;:]?\s+(?:the\s+)?(?:legal\s*heirs?|L\.?R\.?s?\b|heirs\b|survived\s+by|leaving\s+behind|namely|viz)|$)/i);
   const adjWord = adj ? adj[0].toUpperCase() + adj.slice(1).toLowerCase() : "";
   return { X, Y, adj: adjWord, docno: dn ? `${adjWord ? adjWord + " " : ""}Document No.${dn[1]} of ${dn[2]}` : "", patta: pn?pn[1]:"", issuer: iss?iss[1].trim():"" };
 }
@@ -654,7 +662,7 @@ function partiesOf(d){
 function agreementParties(d){
   const TAG = String.raw`(?:\s*\((?:Builder|Developer|Promoter|Vendor|Owner|Land\s*Owners?|Purchaser|Buyer|Agreement\s*Holder)s?\))?`;
   const tidy = v => String(v||"").replace(/^\s*(?:the|one)\s+/i, "").replace(/[\s,;:.–-]+$/, "").trim();
-  let t = String(d||"").replace(/\(\s*(?:Adj\w*\.?\s*)?Doc(?:ument)?\.?\s*No[^)]*\)/gi, "").replace(/\s+vide\b.*$/i, "").replace(/\s+dated\b.*$/i, "").replace(/\s+/g, " ").trim();
+  let t = String(d||"").replace(/\(\s*(?:Adj\w*\.?\s*)?Doc(?:ument)?\.?\s*No[^)]*\)/gi, "").replace(/\s*\(?\s*(?:Adj\w*\.?\s*)?Doc(?:ument)?\.?\s*No\.?\s*:?\s*\d+\s*(?:\/|of)\s*\d{4}\s*\)?/gi, " ").replace(/\s+vide\b.*$/i, "").replace(/\s+dated\b.*$/i, "").replace(/\s+/g, " ").trim();
   // "Vendor: Mr.A, Purchaser: Mr.B"
   const v = t.match(/\b(?:vendors?|sellers?|owners?)\s*[:\-–]\s*(.+?)(?=[,;]|\s+(?:purchasers?|buyers?)\b|$)/i);
   const pu = t.match(/\b(?:purchasers?|buyers?)\s*[:\-–]\s*(.+?)(?=[,;]|$)/i);
@@ -663,7 +671,7 @@ function agreementParties(d){
   let m = t.match(/in\s+favou?r\s+of\s+(.+?)\s+(?:executed|entered)\s+(?:into\s+)?by\s+(.+)$/i);
   if(m) return { X: tidy(m[2]), Y: tidy(m[1]) };
   // drop the document's own name ("Sale Agreement", "Agreement for Sale", "Sale cum Construction Agreement" …)
-  t = t.replace(/^.*?\bagreement(?:\s+(?:for|of)\s+sale)?(?:\s+deed)?\b\s*/i, "");
+  t = t.replace(/^.*?\bagreement(?:\s+(?:for|of)\s+sale(?:\s+of\s+land)?(?:[\s,]+(?:development\s+and\s+)?construction)?)?(?:\s+deed)?\b[\s,]*/i, "");
   m = t.match(new RegExp(String.raw`^(?:(?:executed|entered)\s+(?:into\s+)?)?(?:by|between)?\s*(.+?${TAG})\s+(?:to\s+(?:and\s+)?in\s+favou?r\s+of|in\s+favou?r\s+of|along\s+with|with)\s+(.+?${TAG})\s*$`, "i"));
   if(m && tidy(m[1])) return { X: tidy(m[1]), Y: tidy(m[2]) };
   // "between Mr.A and Mr.B": the last name is the other party
@@ -720,7 +728,7 @@ function templatePara(r, isFirst, addr){
   const py = pron(p.Y), px = pron(p.X);
   const label = TYPES[r.type] || "document";
   // the agreement's name as written in the list, e.g. "Sale cum Construction Agreement", "Sale and Construction Agreement"
-  const scName = (r.desc.match(/(sale\s*(?:cum|and|&|-)\s*construction\s+agreement|construction\s*(?:cum|and|&)\s*sale\s+agreement|agreement\s+for\s+sale[\s,]+(?:development\s+and\s+)?construction)/i) || [])[1];
+  const scName = (r.desc.match(/(sale\s*(?:cum|and|&|-)\s*construction\s+agreement|construction\s*(?:cum|and|&)\s*sale\s+agreement|agreement\s+for\s+sale(?:\s+of\s+land)?[\s,]+(?:development\s+and\s+)?construction)/i) || [])[1];
   const scLabel = scName ? scName.replace(/\s+/g," ").replace(/\b([a-z])/g, (m0, c, i, str) => /^(cum|and|for|of)$/i.test(str.slice(i).split(/\s/)[0]) && i ? c : c.toUpperCase()) : TYPES.salecon;
 
   let rsn = String(r.reason||"").trim().replace(/\.$/,"");
@@ -741,7 +749,7 @@ function templatePara(r, isFirst, addr){
         return `${open} was originally owned and possessed by ${Y} through a ${r.type === "salecon" ? scLabel : label}${dated} being purchased from ${X}.`;
       // First Partition Deed: "… was originally owned and possessed by Mrs.Savithri and 3 others along with their Family members through his ancestral property and he has entered into a Partition Deed dated 03.11.2008 in Document No.8420/2008 with his family members and the A-Schedule was allotted to them for the land."
       case "partition": { const koor = /koor\s*chit|koorchit/i.test(r.desc) ? "Partition Koor Chit" : "Partition Deed";
-        return `${open} was originally owned and possessed by ${ph(allParties,"name")} along with their Family members through their ancestral property and they have entered into a ${koor} dated ${date}${reg} with their family members and the ${sched ? `${sched.toUpperCase()}-Schedule` : "said property"} was allotted to ${allottedTo || (p.Y && p.Y !== allParties ? p.Y : "them")} for the land.`; }
+        return `${open} was originally owned and possessed by ${ph(allParties,"name")} along with their Family members through their ancestral property and they have entered into a ${koor} dated ${date}${reg} with their family members and the ${sched ? `${sched.toUpperCase()}-Schedule` : "said property"} was allotted to ${allottedTo || "them"} for the land.`; }
       // First Release Deed: "… was originally owned and possessed by Mrs.Roobavathi through her Self Acquired property by way of Release deed vide dated 20.03.2003 and registered as Document No. 2027 of 2003 released from her family members Mrs.Mariyammal and 4 others (5/6th Share of Release Mrs.Roobavathi)."
       case "release":
         return `${open} was originally owned and possessed by ${Y} through ${py.his} Self Acquired property by way of Release Deed${dated} released from ${py.his} family members ${X}${share ? ` (${share.replace(/\s+/g,"")} Share of Release ${Y})` : ""}.`;
@@ -764,7 +772,18 @@ function templatePara(r, isFirst, addr){
       case "declaration": return `${open} was originally owned and possessed by ${p.X || p.Y || "[name]"} through a Declaration Deed${dated}${reasonPhrase}.`;
       case "poa": { const g = `${p.adj ? p.adj + " " : ""}General Power of Attorney`;
         return `${open} was originally owned and possessed by ${X} and ${px.he} ${px.has} executed an ${g} to appoint ${Y} ${POA_PHRASE}, under the ${g} Deed vide dated ${date}${reg}.`.replace(/executed an General/, "executed a General"); }
-      default: return `${open} was originally owned and possessed by ${p.Y || p.X || "[name]"} through a ${r.desc} vide dated ${date}.`;
+      // First allotment: "… was originally owned and possessed by Mr.Arulrajan obtained by way of allotment order vide dated 20.02.1990 in his name and the same was issued by M/s.Chennai Metropolitan Development Authority."
+      case "allotment": { const ano = (r.desc.match(/((?:Lr|Letter|Order|Ref)\.?\s*No\.?\s*[\w\/.\-]+)/i) || [])[1];
+        return `${open} was originally owned and possessed by ${Y} obtained by way of allotment order${ano ? ` in ${ano}` : ""} vide dated ${date} in ${py.his} name and the same was issued by ${ph(p.issuer,"issuing authority")}.`; }
+      // a document that is not a title deed (layout, certificate, receipt, order …): name the owner, then the document in its own wording
+      default: {
+        // the survey details are already in the opening words, so they are not repeated in the document's own sentence
+        const esc2 = v => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        let later = templatePara(r, false, addr);
+        if(comp){ const c2 = comp.replace(/^Comprised/, ""); later = later.replace(new RegExp(String.raw`,?\s*(?:in\s+respect\s+of\s+)?(?:the\s+(?:above\s+said\s+)?(?:property|land),?\s*)?[Cc]omprised` + esc2(c2) + ",?"), m0 => /^,/.test(m0) ? "," : " ").replace(/\s+,/g, ",").replace(/,\s*(into|for|to|in|with)\b/, " $1"); }
+        const who = p.Y || p.X || ((r.desc.match(new RegExp(PERSON_RE.source)) || [])[0]) || "";
+        return who ? `${open} was originally owned and possessed by ${who}. ${later}` : `${open} is covered under the following documents. ${later}`;
+      }
     }
   }
   // later paragraphs: wording taken from the clauses in the format file (Usha Formet..3.docx)
@@ -786,6 +805,23 @@ function templatePara(r, isFirst, addr){
       const who = (r.desc.match(/(?:between|executed\s+by)\s+(.+?)(?=\s*\(|\s+allotted\b|\s+to\s+(?:and\s+)?in\s+favou?r|\s+in\s+favou?r|\s+vide\b|\s+dated\b|$)/i) || [])[1] || p.X;
       return `The said ${ph(who,"name")} had exchanged some of the lands between them and for the land, ${comp ? comp + " " : ""}${sc ? `"${sc.toUpperCase()}" Schedule mentioned property` : "the said property"} was allotted to ${ph(to,"name")}, under a Exchange Deed dated ${date}${reg}.`; }
     case "possession": return `Whereas ${Y} ${py.has} obtained the Possession Certificate in ${py.his} name${p.issuer ? ` and the same was issued by ${p.issuer}` : ""} dated ${date} for the above said property${comp ? `, ${comp}` : ""}.`;
+    // allotment order (later in the chain)
+    case "allotment": { const ano = (r.desc.match(/((?:Lr|Letter|Order|Ref)\.?\s*No\.?\s*[\w\/.\-]+)/i) || [])[1];
+      return `Whereas ${Y} ${py.has} obtained the allotment order${ano ? ` in ${ano}` : ""} vide dated ${date} in ${py.his} name and the same was issued by ${ph(p.issuer,"issuing authority")}${comp ? ` in respect of the property ${comp.replace(/^Comprised/, "comprised")}` : ""}.`; }
+    // "Whereas the UDS Letter dated 24.01.2020 from Tamil Nadu Housing Board in the name of Mrs.Lalitha for 712.54 Sq.ft., of UDS was also produced"
+    case "uds": return `Whereas the UDS Letter dated ${date}${p.issuer ? ` from ${p.issuer.replace(/^the\s+/i,"")}` : ""} in the name of ${Y}${sv ? ` for ${formatSurvey(sv)}` : ""} was also produced.`;
+    // "It is seen that the … title deeds and revenue records in respect of the Schedule Property have been deposited with APTUS Value Housing Finance India Ltd in the name of Mr.Kannan by way of Document Acknowledgement Letter dated 20.08.2013."
+    case "lod": { const bank = (p.issuer || (r.desc.match(/(?:with|by)\s+((?:M\/s\.?\s*)?[A-Z][^,(]*?(?:Bank|Finance|Housing|Ltd\.?|Limited))/) || [])[1] || "").replace(/^the\s+/i,"");
+      return `It is seen that the title deeds and revenue records in respect of the Schedule Property${comp ? `, ${comp},` : ""} have been deposited with ${ph(bank,"bank")} in the name of ${Y} by way of Document Acknowledgement Letter dated ${date}.`; }
+    // "Whereas M/s.Danub Homes LLP rep. by its Authorized Signatory Mr.Aravind along with Mr.Venkataraghavan & M/s.IDFC First Bank Ltd., also entered a Tripartite Agreement vide dated 12.10.2022 for the above said property"
+    case "tripartite": { const tp = ((r.desc.replace(/\s*\(?\s*(?:Adj\w*\.?\s*)?Doc(?:ument)?\.?\s*No\.?\s*:?\s*\d+\s*(?:\/|of)\s*\d{4}\s*\)?/gi, " ").match(/between\s+(.+?)(?=\s*\(|\s+vide\b|\s+dated\b|$)/i) || [])[1] || p.X || "").trim();
+      return `Whereas ${ph(tp,"parties")} also entered a Tripartite Agreement vide dated ${date}${reg} for the above said property${comp ? `, ${comp}` : ""}.`; }
+    // "On a perusal of Building Plan & Approval Order No.0071/2018 dated 17.12.2018 issued by the Executive Officer Thiruninravur Town Panchayat it appears that Mr.Gnanaraja has got permission for the proposed construction of Residential Building of in respect of the S.No.132/2 – 1592 Sq.Ft., bearing Plot No.14."
+    case "building": { const bno = (r.desc.match(/(?:order|approval|permit|plan|permission)\s*No\.?\s*([\w\/.\-]+)/i) || [])[1];
+      return `On a perusal of Building Plan & Approval Order${bno ? ` No.${bno}` : ""} dated ${date}${p.issuer ? ` issued by ${p.issuer}` : ""} it appears that ${Y} has got permission for the proposed construction of Residential Building in respect of ${comp ? `the property ${comp.replace(/^Comprised/, "comprised")}` : "the above said property"}.`; }
+    // "… and the same has been rectified the wrongly mentioned Four Boundaries in the above mentioned Sale Deed, under the Rectification Deed vide dated 22.12.2004 and registered as Document No.5356 of 2004."
+    case "rectification": { const what = (r.desc.match(/(?:rectif\w*|correct\w*)\s+(?:the\s+)?((?:wrongly\s+mentioned|mistake\s+in|error\s+in)[^,(]+)/i) || [])[1];
+      return `Subsequently the same has been rectified${what ? ` the ${what.trim()}` : ""} under the Rectification Deed vide dated ${date}${reg}${p.X ? ` executed by ${p.X}` : ""}${p.Y ? ` to and in favour of ${p.Y}` : ""}${comp ? ` in respect of the property ${comp.replace(/^Comprised/, "comprised")}` : ""}.`; }
     // Sale cum Construction Agreement:
     // "Subsequently the Mr.Kishore Kumar and Mr.Vijayakumar (Builder) has entered into a Sale cum Construction Agreement vide dated 19.11.2026 along with Mr.Jagathish in respect of the land Comprised in …, and the same needs to be registered as Sale Deed."
     case "salecon": { const sc = saleConParties(r.desc), sx = sc.X || p.X, sy = sc.Y || p.Y;
@@ -913,7 +949,7 @@ function templatePara(r, isFirst, addr){
     case "tax": { const per = (r.desc.match(/(?:period\s+(?:from\s+)?|for\s+the\s+year\s+)(\d{4}\s*[-–]\s*\d{2,4})/i) || [])[1];
       return `${Y} has paid the Property Tax${per ? ` for the period from ${per.replace(/\s+/g,"")}` : ""} vide Receipt dated ${date} for the said Property${ofProp ? "," + ofProp : ""} in ${py.his} name.`; }
     // "Whereas the UDS Letter dated 24.01.2020 … was also produced" / "… will proves it."
-    default: return `Whereas the ${r.desc}${r.date ? ` vide dated ${r.date}` : ""}${comp ? ` in respect of the property ${comp.replace(/^Comprised/, "comprised")},` : ""} will proves it.`;
+    default: return `Whereas the ${r.desc.replace(/\s*\(?\s*(?:Adj\w*\.?\s*)?Doc(?:ument)?\.?\s*No\.?\s*:?\s*\d+\s*(?:\/|of)\s*\d{4}\s*\)?/gi, " ").replace(/\s{2,}/g, " ").trim()}${r.date ? ` vide dated ${r.date}` : ""}${comp && (r.survey || "").trim() ? ` in respect of the property ${comp.replace(/^Comprised/, "comprised")},` : ""} will proves it.`;
   }
 }
 
@@ -939,7 +975,7 @@ function draftRows(){ return state.rows.filter(r => r.kind !== "header" && r.mar
 // After a survey-number header the chain starts again with "The said schedule mentioned property situated at …";
 // after a "Common documents" header the flow simply continues.
 // survey number and extent for a row: the survey column, or failing that the S.No. / extent written in the document's own text
-const SV_IN_DESC = /((?:Old\s+|New\s+)?(?:R\.|T\.)?(?:S\.?\s?Nos?|Survey\s+Nos?|Sy\.?\s?Nos?)\.?\s*\d[\dA-Za-z\/\-]*(?:\s*(?:,|&|and)\s*(?:(?:Old\s+|New\s+)?(?:T\.)?S\.?\s?Nos?\.?\s*)?\d[\dA-Za-z\/\-]*)*(?:\s*\(?\s*Part\s*\)?)?(?:\s*,?\s*(?:bearing\s+)?Plot\s*No\.?\s*[\w\/\-]+)?(?:\s*,?\s*(?:measuring\s+(?:with\s+)?an\s+extent\s+of|admeasuring|[-–—])\s*(?:Acres?\s+)?[\d.,½¼¾\/]+\s*(?:Sq\.?\s?ft\.?|Sq\.?\s?Feet|Sq\.?\s?Mtrs?\.?|Cents?|Acres?|Hectares?|Grounds?)(?:\s*\d[\d.,]*\s*Cents?)?)?)/i;
+const SV_IN_DESC = /(?<![A-Za-z.\/])((?:Old\s+|New\s+)?(?:R\.|T\.)?(?:S\.?\s?Nos?|Survey\s+Nos?|Sy\.?\s?Nos?)\.?\s*\d[\dA-Za-z\/\-]*(?:\s*(?:,|&|and)\s*(?:(?:Old\s+|New\s+)?(?:T\.)?S\.?\s?Nos?\.?\s*)?\d[\dA-Za-z\/\-]*)*(?:\s*\(?\s*Part\s*\)?)?(?:\s*,?\s*(?:bearing\s+)?Plot\s*No\.?\s*[\w\/\-]+)?(?:\s*,?\s*(?:measuring\s+(?:with\s+)?an\s+extent\s+of|admeasuring|[-–—])\s*(?:Acres?\s+)?[\d.,½¼¾\/]+\s*(?:Sq\.?\s?ft\.?|Sq\.?\s?Feet|Sq\.?\s?Mtrs?\.?|Cents?|Acres?|Hectares?|Grounds?)(?:\s*\d[\d.,]*\s*Cents?)?)?)/i;
 function surveyOf(r){
   if((r.survey || "").trim()) return trimScheduleAddress(r.survey.trim());
   const m = String(r.desc || "").match(SV_IN_DESC);
@@ -1027,7 +1063,7 @@ const AREA_DASH_RE = new RegExp(DASH + AREA_AHEAD, "gi");
 function fixAreaDashes(t){ return String(t||"").replace(AREA_DASH_RE, " measuring with an extent of ").replace(/measuring with an extent of\s+measuring with an extent of/gi, "measuring with an extent of"); }
 // no bracketed placeholders, and no date that the list of documents doesn't give for that row
 function cleanFlowText(text, r){
-  let t = dropEcNote(text);
+  let t = dropEcNote(text).replace(/\b([Aa])\s+(?=(?:Allotment|Order|Online|Agreement|Exchange|Extract|Encumbrance|Adjudication|Acknowledge?ment|UDS|Oral|Assignment|Affidavit|Indemnity|Undertaking|Unregistered)\b)/g, "$1n ");
   // phrases that only carry a missing detail go completely
   t = t.replace(/(as\s+(?:a|an|his|her|their)\s+lawful\s+power\s+agent)(?:\s+as\s+(?:a|an|his|her|their)\s+lawful\s+power\s+agent)+/gi, "as a lawful power agent")
        .replace(/\s+(?:and\s+)?being\s+\w+\s+from\s+\[[^\]]*\]/gi, "")
