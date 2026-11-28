@@ -749,7 +749,7 @@ function templatePara(r, isFirst, addr){
         return `${open} was originally owned and possessed by ${Y} through a ${r.type === "salecon" ? scLabel : label}${dated} being purchased from ${X}.`;
       // First Partition Deed: "… was originally owned and possessed by Mrs.Savithri and 3 others along with their Family members through his ancestral property and he has entered into a Partition Deed dated 03.11.2008 in Document No.8420/2008 with his family members and the A-Schedule was allotted to them for the land."
       case "partition": { const koor = /koor\s*chit|koorchit/i.test(r.desc) ? "Partition Koor Chit" : "Partition Deed";
-        return `${open} was originally owned and possessed by ${ph(allParties,"name")} along with their Family members through their ancestral property and they have entered into a ${koor} dated ${date}${reg} with their family members and the ${sched ? `${sched.toUpperCase()}-Schedule` : "said property"} was allotted to ${allottedTo || "them"} for the land.`; }
+        return `${open} was originally owned and possessed by ${ph(allParties,"name")} along with their Family members through their ancestral property and they have entered into a ${koor} dated ${date}${reg} with their family members and the ${sched ? `${sched.toUpperCase()}-Schedule` : "said property"} was allotted to ${allottedTo || (p.Y && p.Y !== allParties ? p.Y : "them")} for the land.`; }
       // First Release Deed: "… was originally owned and possessed by Mrs.Roobavathi through her Self Acquired property by way of Release deed vide dated 20.03.2003 and registered as Document No. 2027 of 2003 released from her family members Mrs.Mariyammal and 4 others (5/6th Share of Release Mrs.Roobavathi)."
       case "release":
         return `${open} was originally owned and possessed by ${Y} through ${py.his} Self Acquired property by way of Release Deed${dated} released from ${py.his} family members ${X}${share ? ` (${share.replace(/\s+/g,"")} Share of Release ${Y})` : ""}.`;
@@ -949,7 +949,7 @@ function templatePara(r, isFirst, addr){
     case "tax": { const per = (r.desc.match(/(?:period\s+(?:from\s+)?|for\s+the\s+year\s+)(\d{4}\s*[-–]\s*\d{2,4})/i) || [])[1];
       return `${Y} has paid the Property Tax${per ? ` for the period from ${per.replace(/\s+/g,"")}` : ""} vide Receipt dated ${date} for the said Property${ofProp ? "," + ofProp : ""} in ${py.his} name.`; }
     // "Whereas the UDS Letter dated 24.01.2020 … was also produced" / "… will proves it."
-    default: return `Whereas the ${r.desc.replace(/\s*\(?\s*(?:Adj\w*\.?\s*)?Doc(?:ument)?\.?\s*No\.?\s*:?\s*\d+\s*(?:\/|of)\s*\d{4}\s*\)?/gi, " ").replace(/\s{2,}/g, " ").trim()}${r.date ? ` vide dated ${r.date}` : ""}${comp && (r.survey || "").trim() ? ` in respect of the property ${comp.replace(/^Comprised/, "comprised")},` : ""} will proves it.`;
+    default: return `Whereas the ${r.desc.replace(/\s*\(?\s*(?:Adj\w*\.?\s*)?Doc(?:ument)?\.?\s*No\.?\s*:?\s*\d+\s*(?:\/|of)\s*\d{4}\s*\)?/gi, " ").replace(/\s{2,}/g, " ").trim()}${r.date ? ` vide dated ${r.date}` : ""}${comp ? ` in respect of the property ${comp.replace(/^Comprised/, "comprised")},` : ""} will proves it.`;
   }
 }
 
@@ -975,7 +975,7 @@ function draftRows(){ return state.rows.filter(r => r.kind !== "header" && r.mar
 // After a survey-number header the chain starts again with "The said schedule mentioned property situated at …";
 // after a "Common documents" header the flow simply continues.
 // survey number and extent for a row: the survey column, or failing that the S.No. / extent written in the document's own text
-const SV_IN_DESC = /(?<![A-Za-z.\/])((?:Old\s+|New\s+)?(?:R\.|T\.)?(?:S\.?\s?Nos?|Survey\s+Nos?|Sy\.?\s?Nos?)\.?\s*\d[\dA-Za-z\/\-]*(?:\s*(?:,|&|and)\s*(?:(?:Old\s+|New\s+)?(?:T\.)?S\.?\s?Nos?\.?\s*)?\d[\dA-Za-z\/\-]*)*(?:\s*\(?\s*Part\s*\)?)?(?:\s*,?\s*(?:bearing\s+)?Plot\s*No\.?\s*[\w\/\-]+)?(?:\s*,?\s*(?:measuring\s+(?:with\s+)?an\s+extent\s+of|admeasuring|[-–—])\s*(?:Acres?\s+)?[\d.,½¼¾\/]+\s*(?:Sq\.?\s?ft\.?|Sq\.?\s?Feet|Sq\.?\s?Mtrs?\.?|Cents?|Acres?|Hectares?|Grounds?)(?:\s*\d[\d.,]*\s*Cents?)?)?)/i;
+const SV_IN_DESC = /((?:Old\s+|New\s+)?(?:R\.|T\.)?(?:S\.?\s?Nos?|Survey\s+Nos?|Sy\.?\s?Nos?)\.?\s*\d[\dA-Za-z\/\-]*(?:\s*(?:,|&|and)\s*(?:(?:Old\s+|New\s+)?(?:T\.)?S\.?\s?Nos?\.?\s*)?\d[\dA-Za-z\/\-]*)*(?:\s*\(?\s*Part\s*\)?)?(?:\s*,?\s*(?:bearing\s+)?Plot\s*No\.?\s*[\w\/\-]+)?(?:\s*,?\s*(?:measuring\s+(?:with\s+)?an\s+extent\s+of|admeasuring|[-–—])\s*(?:Acres?\s+)?[\d.,½¼¾\/]+\s*(?:Sq\.?\s?ft\.?|Sq\.?\s?Feet|Sq\.?\s?Mtrs?\.?|Cents?|Acres?|Hectares?|Grounds?)(?:\s*\d[\d.,]*\s*Cents?)?)?)/i;
 function surveyOf(r){
   if((r.survey || "").trim()) return trimScheduleAddress(r.survey.trim());
   const m = String(r.desc || "").match(SV_IN_DESC);
