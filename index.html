@@ -656,7 +656,22 @@ function partiesOf(d){
   const pn = d.match(/Patta\s*(?:No\.?|bearing\s+No\.?)?\s*(\d+)/i);
   const iss = d.match(/issued\s+by\s+(.+?)(?=\s*\(|\s+vide\b|\s+dated\b|\s+to\s+|\s+in\s+favou?r|\s+in\s+the\s+name\s+of\b|\s+for\s+the\b|\s*[-–,;:]?\s+(?:the\s+)?(?:legal\s*heirs?|L\.?R\.?s?\b|heirs\b|survived\s+by|leaving\s+behind|namely|viz)|$)/i);
   const adjWord = adj ? adj[0].toUpperCase() + adj.slice(1).toLowerCase() : "";
+  if(/patta|chitta|adangal|\btslr\b|a[- ]register/i.test(D0)){ const h = pattaHolders(D0); if(h) Y = h; }   // all the patta holders of a joint patta
   return { X, Y, adj: adjWord, docno: dn ? `${adjWord ? adjWord + " " : ""}Document No.${dn[1]} of ${dn[2]}` : "", patta: pn?pn[1]:"", issuer: iss?iss[1].trim():"" };
+}
+// the holders of a patta, every one of them for a joint patta, with "(S/o …)" / "(W/o …)" kept as written:
+// "in the name(s) of A and B", "Patta holders: A, B and C", "Joint Patta No.12 – A and B"
+function pattaHolders(d){
+  const t = String(d||"").replace(/\s+/g, " ");
+  const stop = String.raw`(?=\s+issued\b|\s+vide\b|\s+dated\b|\s+for\s+the\b|\s+in\s+respect\b|\s*,\s*issued\b|$)`;
+  let m = t.match(/(?:patta\s+)?holders?\s*[:\-–]\s*([^)]+)/i)
+       || t.match(new RegExp(String.raw`in\s+the\s+names?\s+of\s+(.+?)` + stop, "i"))
+       || t.match(new RegExp(String.raw`patta\s*(?:No\.?|bearing\s+No\.?)?\s*\d+\s*[-–—:]\s*(.+?)` + stop, "i"));
+  if(!m) return "";
+  let h = m[1].trim().replace(/[\s,;.]+$/, "");
+  // keep brackets only when they are balanced (e.g. "(S/o Mr.Ravi)")
+  while((h.match(/\(/g) || []).length < (h.match(/\)/g) || []).length) h = h.replace(/\)\s*$/, "").trim();
+  return new RegExp(PERSON_RE.source).test(h) ? h : "";
 }
 // parties of a Sale Agreement / Sale cum Construction Agreement: X = owner side (with labels such as "(Builder)"), Y = the other party
 function agreementParties(d){
@@ -768,7 +783,7 @@ function templatePara(r, isFirst, addr){
       case "possession":
         return `${open} was originally owned and possessed by ${Y} through ${py.his} ancestral property and ${py.he} ${py.has} obtained the Possession Certificate in ${py.his} name${p.issuer ? ` and the same was issued by ${p.issuer}` : ""} for the above said property.`;
       // First Patta: "… was originally owned and possessed by Mr.Mani through his ancestral property and he has obtained the Patta No.1, vide dated 29.12.1994, issued by Special Tahsildar of Sriperumbudur Taluk."
-      case "patta": return `${open} was originally owned and possessed by ${Y} through ${py.his} ancestral property and ${py.he} ${py.has} obtained the ${/online/i.test(r.desc) ? "Online " : ""}Patta No.${ph(p.patta,"no.")}, vide dated ${date}, issued by ${ph(p.issuer,"issuing authority")}.`;
+      case "patta": return `${open} was originally owned and possessed by ${Y} through ${py.his} ancestral property and ${py.he} ${py.has} obtained the ${/online/i.test(r.desc) ? "Online " : ""}${/\bjoint\b/i.test(r.desc) ? "Joint " : ""}Patta No.${ph(p.patta,"no.")}, vide dated ${date}, issued by ${ph(p.issuer,"issuing authority")}.`;
       case "declaration": return `${open} was originally owned and possessed by ${p.X || p.Y || "[name]"} through a Declaration Deed${dated}${reasonPhrase}.`;
       case "poa": { const g = `${p.adj ? p.adj + " " : ""}General Power of Attorney`;
         return `${open} was originally owned and possessed by ${X} and ${px.he} ${px.has} executed an ${g} to appoint ${Y} ${POA_PHRASE}, under the ${g} Deed vide dated ${date}${reg}.`.replace(/executed an General/, "executed a General"); }
@@ -838,7 +853,7 @@ function templatePara(r, isFirst, addr){
     case "poa": { const g = `${p.adj ? p.adj + " " : ""}General Power of Attorney`;
       return `It appears that ${X} ${px.has}${jt} executed ${p.adj ? "an" : "a"} ${g} for ${forProp} to appoint ${Y} ${POA_PHRASE}, under ${p.adj ? "the" : "a"} ${g} Deed${dated}.`; }
     // "After the said purchase it appears that mutation of Revenue records took place in the name of Mrs.Kalyani and she has obtained the Patta bearing No.2349 vide dated 22.03.2013, issued by the Zonal Deputy Tahsildar of Ponneri Taluk in respect of the property comprised in New S.No.201/5A2B measuring with an extent of 969 Sq.ft., will proves it."
-    case "patta": return `${afterSale(r) ? "After the said purchase it appears that" : "Whereas it appears that"} mutation of Revenue records took place in the name of ${Y} and ${py.he} ${py.has} obtained the ${/online/i.test(r.desc) ? "Online " : ""}Patta bearing No.${ph(p.patta,"no.")} vide dated ${date}, issued by ${ph(p.issuer,"issuing authority")} in respect of ${inRespect} will proves it.`;
+    case "patta": return `${afterSale(r) ? "After the said purchase it appears that" : "Whereas it appears that"} mutation of Revenue records took place in the name of ${Y} and ${py.he} ${py.has} obtained the ${/online/i.test(r.desc) ? "Online " : ""}${/\bjoint\b/i.test(r.desc) ? "Joint " : ""}Patta bearing No.${ph(p.patta,"no.")} vide dated ${date}, issued by ${ph(p.issuer,"issuing authority")} in respect of ${inRespect} will proves it.`;
     // "Subsequently, on 31.08.2001, Mr.Palani, died intestate leaving behind … as his only legal heirs. Whereas the Death Certificate issued by Corporation of Chennai dated 18.12.2012 proves it. Whereas the Legal Heir Certificate issued by Tahsildar of … dated 23.08.2013 in the name of Late Mr.Palani proves it. After the death of Late Mr.Palani his legal heirs became the joint owners of the said property."
     case "death": {
       const LH_RE = /legal\s*heir|heirship|\bl\.?\s?h\.?\s?c\b|succession\s+certificate|family\s+member(?:ship)?\s+certificate|surviving\s+members?\s+certificate/i;
@@ -1096,7 +1111,7 @@ function addBracketNotes(text, r){
     if(!inner) continue;
     if(/^(?:adj\w*\.?\s*)?(?:doc(?:ument)?|d)\.?\s*no\b/i.test(inner)) continue;                 // Doc.No.: used as the document number
     if(/^(?:original|photo\s?copy|xerox(?:\s+copy)?|copy|certified\s+copy|true\s+copy)\.?$/i.test(inner)) continue;   // never say original / copy
-    if(/legal\s*heirs?|^heirs\b|^L\.?R\.?s?\b|survived\s+by/i.test(inner)){                      // legal heirs: skip if already named
+    if(/legal\s*heirs?|^heirs\b|^L\.?R\.?s?\b|survived\s+by|^(?:patta\s+)?holders?\b/i.test(inner)){                      // legal heirs: skip if already named
       const names = inner.match(new RegExp(PERSON_RE.source, "g")) || [];
       if(names.length && names.every(n => t.includes(n))) continue;
     }
