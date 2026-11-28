@@ -862,6 +862,13 @@ function templatePara(r, isFirst, addr){
       if(isDeath) out.push(`Subsequently,${dod ? ` on ${dod},` : ""} ${Y}, died intestate ${leaving}. Whereas the Death Certificate${by} dated ${date} proves it.`);
       if(isLH) out.push(`${isDeath || deathRowBefore ? "" : `Subsequently ${Y} died intestate ${leaving}. `}Whereas the ${lhName}${by} dated ${date} in the name of Late ${Y.replace(/^Late\s+/i,"")} proves it.`);
       if(!out.length) out.push(`Whereas the ${r.desc} dated ${date} proves it.`);
+      // only a death certificate for this person: say the legal heir certificate was not produced
+      // (none listed, or the one listed is highlighted yellow as not produced)
+      if(isDeath && !isLH){
+        const lhRows = others.filter(x => LH_RE.test(x.desc));
+        if(!lhRows.length || lhRows.every(x => x.mark === "yellow"))
+          out.push(`Whereas the Legal Heir Certificate of Late ${Y.replace(/^Late\s+/i,"")} has not been produced for our perusal.`);
+      }
       if(!lhRowLater) out.push(`After the death of Late ${Y.replace(/^Late\s+/i,"")} ${py.his} legal heirs${heirs.length ? ` ${nameList(heirs)}` : ""} became the joint owners of the said property${comp ? `, ${comp}` : ""}.`);
       return out.join(" ");
     }
