@@ -216,7 +216,10 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const xesc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]));
 
-/* ---------- saved flows (each person sees only their own) ---------- */
+/* ---------- saved flows ---------- */
+// Shared server: the Google Apps Script web app that keeps every flow in one Google Drive folder, for everyone who uses this website.
+// Leave empty to keep flows in each visitor's own browser.
+const SHARED_URL = "";
 // stored privately per person in the page's store; if that isn't available to someone, in their own browser
 let db = null, me = null, histMode = "starting", history = [], histUnsub = null;
 const LOCAL_KEY = "flowStudio.history.v1";
@@ -225,14 +228,14 @@ const MAX_SRC_B64 = 170000;        // original sheet is kept with the flow when 
 function bufToB64(buf){ const u = new Uint8Array(buf); let s = ""; for(let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
 function b64ToBuf(b64){ const s = atob(b64); const u = new Uint8Array(s.length); for(let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; }
 
-function flowRecord(){
+function flowRecord(full){
   const now = Date.now();
   if(!state.createdAt) state.createdAt = now;
   const rec = { kind:"flow", matter: state.matter || "", address: state.address || "", srcName: srcName || "",
     rows: state.rows, paras: state.paras, count: state.paras.length, createdAt: state.createdAt, updatedAt: now };
   let src = "";
   if(srcBuf){ try{ src = bufToB64(srcBuf); }catch(e){ src = ""; } }
-  if(src && src.length <= MAX_SRC_B64 && JSON.stringify(rec).length + src.length < 240000) rec.src = src;
+  if(src && (full ? src.length < 7000000 : (src.length <= MAX_SRC_B64 && JSON.stringify(rec).length + src.length < 240000))) rec.src = src;
   return JSON.parse(JSON.stringify(rec));
 }
 function localList(){ try{ const a = JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]"); return Array.isArray(a) ? a : []; }catch(e){ return []; } }
@@ -246,6 +249,36 @@ function localPut(rec){
 }
 function localDel(id){ try{ localStorage.setItem(LOCAL_KEY, JSON.stringify(localList().filter(x => x.id !== id))); }catch(e){} }
 
+// GET for list / get, POST (plain text, no extra headers) for save / delete; always answers {ok, …}
+async function srv(action, payload = {}){
+  let res;
+  if(action === "list" || action === "get"){
+    res = await fetch(`${SHARED_URL}?action=${action}${payload.id ? "&id=" + encodeURIComponent(payload.id) : ""}&t=${Date.now()}`, { redirect: "follow" });
+  } else {
+    res = await fetch(SHARED_URL, { method: "POST", redirect: "follow", body: JSON.stringify(Object.assign({ action }, payload)) });
+  }
+  const out = await res.json();
+  if(!out || !out.ok) throw new Error((out && out.error) || "The shared folder did not answer.");
+  return out;
+}
+async function wordForSave(){
+  const blob = srcBuf ? (await buildInserted()).blob : await buildStandalone();
+  return bufToB64(await blob.arrayBuffer());
+}
+let refreshing = false;
+async function refreshShared(quiet){
+  if(histMode !== "shared" || refreshing) return;
+  refreshing = true;
+  try{
+    const out = await srv("list");
+    history = (out.items || []).map(x => Object.assign({ shared: true }, x));
+    renderHistory();
+    $("histNote").innerHTML = `Shared with everyone who uses this website · saved in the Google Drive folder “Legal Flow Studio – Shared Files”.`;
+  }catch(e){
+    if(!quiet) $("histNote").textContent = "The shared folder can't be reached just now. New flows are kept in this browser until it can.";
+  }finally{ refreshing = false; }
+}
+
 let saveT = null, writing = false, writeAgain = false;
 function save(){ clearTimeout(saveT); saveT = setTimeout(writeFlow, 1200); }
 function saveSoon(){ save(); }
@@ -257,7 +290,14 @@ async function writeFlow(){
   writing = true;
   const rec = flowRecord(); const id = state.flowId;
   try{
-    if(histMode === "db"){
+    if(histMode === "shared"){
+      const full = flowRecord(true);
+      let word = ""; try{ word = await wordForSave(); }catch(e){ word = ""; }
+      const out = await srv("save", { id, record: full, word, wordName: fileBase() });
+      const meta = { id, shared: true, matter: full.matter, srcName: full.srcName, address: full.address, count: full.count, createdAt: full.createdAt, updatedAt: full.updatedAt, wordUrl: out.wordUrl || "" };
+      history = [meta].concat(history.filter(x => x.id !== id)); renderHistory();
+    }
+    else if(histMode === "db"){
       try{ await db.collection("data/users/" + me).doc(id).set(rec); }
       catch(e){
         if(e && e.code === "unavailable"){ await new Promise(r => setTimeout(r, 800 + Math.random()*800)); await db.collection("data/users/" + me).doc(id).set(rec); }
@@ -268,7 +308,8 @@ async function writeFlow(){
       history = localList(); renderHistory();
     }
   }catch(e){
-    if(e && e.code === "quota_exceeded"){ $("histNote").textContent = "Your saved flows are full. Delete some old flows to keep saving new ones."; }
+    if(histMode === "shared"){ localPut(Object.assign({id}, rec)); $("histNote").textContent = "This flow couldn't be saved to the shared folder just now, so it's kept in this browser. It will be saved there on your next change."; }
+    else if(e && e.code === "quota_exceeded"){ $("histNote").textContent = "Your saved flows are full. Delete some old flows to keep saving new ones."; }
     else { switchToLocal("Saving to your account isn't available here, so your flows are saved in this browser only."); localPut(Object.assign({id}, rec)); history = localList(); renderHistory(); }
   }finally{
     writing = false;
@@ -281,6 +322,13 @@ function switchToLocal(note){
   if(note) $("histNote").textContent = note;
 }
 async function initHistory(){
+  if(SHARED_URL){
+    histMode = "shared"; renderHistory();
+    await refreshShared();
+    setInterval(() => refreshShared(true), 45000);                 // other users' new flows appear without reloading
+    window.addEventListener("focus", () => refreshShared(true));
+    return;
+  }
   try{ db = await window.claude.use("db"); }catch(e){ db = null; }
   try{ const u = await window.claude.use("user"); me = u ? await u.id() : null; }catch(e){ me = null; }
   if(!db || !me){ switchToLocal("Your flows are saved in this browser."); return; }
@@ -300,11 +348,12 @@ function renderHistory(){
     .filter(h => !q || [h.matter, h.srcName, h.address].join(" ").toLowerCase().includes(q));
   $("histCount").textContent = history.length ? String(history.length) : "";
   if(histMode === "starting"){ box.innerHTML = `<div class="none">Loading…</div>`; return; }
-  if(!history.length){ box.innerHTML = `<div class="none">No flows yet. Every flow you generate is saved here automatically.</div>`; return; }
+  if(!history.length){ box.innerHTML = `<div class="none">No flows yet. Every flow ${histMode === "shared" ? "anyone generates on this website" : "you generate"} is saved here automatically.</div>`; return; }
   if(!list.length){ box.innerHTML = `<div class="none">No saved flow matches “${esc(q)}”.</div>`; return; }
   box.innerHTML = list.map(h => {
     const when = h.updatedAt ? new Date(h.updatedAt).toLocaleString("en-IN", {day:"2-digit", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}) : "";
-    const meta = [when, `${h.count || (h.paras||[]).length} paragraphs`, h.srcName || "", h.address || ""].filter(Boolean).map(esc).join(" · ");
+    const meta = [when, `${h.count || (h.paras||[]).length} paragraphs`, h.srcName || "", h.address || ""].filter(Boolean).map(esc).join(" · ")
+      + (h.wordUrl && /^https:\/\/(?:docs|drive)\.google\.com\//.test(h.wordUrl) ? ` · <a href="${esc(h.wordUrl)}" target="_blank" rel="noopener">Word file in Drive</a>` : "");
     return `<div class="item${h.id === state.flowId ? " current" : ""}" data-id="${esc(h.id)}">
       <div style="min-width:0"><div class="t" data-h="open" title="Open this flow">${esc(h.matter || h.srcName || "Untitled flow")}</div><div class="m">${meta}</div></div>
       <div class="b"><button data-h="open">Open</button><button data-h="dl">Download</button><button data-h="del" title="Delete this saved flow">✕</button></div>
@@ -313,17 +362,24 @@ function renderHistory(){
 }
 async function openFlow(h){
   flushSave().catch(() => {});
+  if(h.shared && !h.rows){                                           // the list only holds names and dates: fetch the flow itself
+    setStatus("fileStatus", `Opening ${h.matter || h.srcName || "the saved flow"}…`);
+    try{ const out = await srv("get", { id: h.id }); h = Object.assign({ id: h.id, shared: true }, out.record); }
+    catch(e){ setStatus("fileStatus", "That flow couldn't be opened from the shared folder just now. Try again.", "err"); return false; }
+  }
   state = { flowId: h.id, createdAt: h.createdAt || Date.now(), matter: h.matter || "", address: h.address || "", rows: h.rows || [], paras: h.paras || [], chart:false, mode:"standalone" };
   srcName = h.srcName || "";
   srcBuf = null; if(h.src){ try{ srcBuf = b64ToBuf(h.src); }catch(e){ srcBuf = null; } }
   syncInputs(); renderRows(); renderPaper(); renderHistory();
   setStatus("fileStatus", h.srcName ? `Opened the saved flow for ${h.matter || h.srcName}.` + (srcBuf ? "" : " The original sheet was too large to keep with it, so re-upload it to download the full document.") : `Opened the saved flow for ${h.matter || "this matter"}.`, "ok");
   setStatus("draftStatus",""); setStatus("outStatus","");
+  return true;
 }
 async function deleteFlow(h){
-  if(!(await confirmBox("Delete this saved flow?", `“${h.matter || h.srcName || "Untitled flow"}” will be removed from your list. This can't be undone.`))) return;
+  if(!(await confirmBox("Delete this saved flow?", `“${h.matter || h.srcName || "Untitled flow"}” will be removed from ${histMode === "shared" ? "the shared list for everyone, and its files moved to the Drive bin" : "your list"}. This can't be undone.`))) return;
   try{
-    if(histMode === "db") await db.collection("data/users/" + me).doc(h.id).delete();
+    if(histMode === "shared"){ await srv("delete", { id: h.id }); history = history.filter(x => x.id !== h.id); renderHistory(); }
+    else if(histMode === "db") await db.collection("data/users/" + me).doc(h.id).delete();
     else { localDel(h.id); history = localList(); renderHistory(); }
   }catch(e){ $("histNote").textContent = "That flow couldn't be deleted just now. Try again."; }
 }
@@ -1470,7 +1526,7 @@ async function buildStandalone(){
   zip.file("word/_rels/document.xml.rels", DOCRELS);
   zip.file("word/styles.xml", STYLES);
   zip.file("word/document.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="${W}"><w:body>${flowXml()}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`);
-  return zip.generateAsync({type:"blob", mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
+  return zip.generateAsync({type:"blob", compression:"DEFLATE", compressionOptions:{level:6}, mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
 }
 
 async function buildInserted(){
@@ -1501,7 +1557,7 @@ async function buildInserted(){
   let out = new XMLSerializer().serializeToString(doc);
   if(!/^<\?xml/.test(out)) out = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + out;
   zip.file("word/document.xml", out);
-  const blob = await zip.generateAsync({type:"blob", mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
+  const blob = await zip.generateAsync({type:"blob", compression:"DEFLATE", compressionOptions:{level:6}, mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
   return {blob, where};
 }
 
@@ -1684,7 +1740,7 @@ function bind(){
     const el = e.target.closest("[data-h]"); if(!el) return;
     const id = el.closest(".item").dataset.id; const h = history.find(x => x.id === id); if(!h) return;
     if(el.dataset.h === "open") openFlow(h);
-    if(el.dataset.h === "dl"){ await openFlow(h); doDownload(); }
+    if(el.dataset.h === "dl"){ if(await openFlow(h) !== false) doDownload(); }
     if(el.dataset.h === "del") deleteFlow(h);
   });
   window.addEventListener("pagehide", () => { if(saveT){ clearTimeout(saveT); saveT = null; writeFlow(); } });
