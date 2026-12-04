@@ -745,6 +745,21 @@ function heirNames(r, deceased){
   return out;
 }
 function nameList(a){ return a.length <= 1 ? (a[0] || "") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
+// partition details: the parties, the schedules the properties were divided into, the schedule allotted and to whom.
+// "Allotted to …" written in the survey column is taken out of the survey details so the allotment is stated once.
+function partitionInfo(r){
+  const d = String(r.desc || "").replace(/\s+/g, " "), sv = String(surveyOf(r) || "");
+  const parties = ((d.match(/(?:between|among(?:st)?|executed\s+by|entered\s+(?:into\s+)?by)\s+(.+?)(?=\s*\(|\s+[-–—]\s+|\s*,?\s*(?:the\s+)?properties\s+(?:were\s+)?divided|\s*,?\s*[A-H]\s*[-–]?\s*schedule|\s+allotted\b|\s+to\s+(?:and\s+)?in\s+favou?r|\s+in\s+favou?r|\s+vide\b|\s+dated\b|$)/i) || [])[1] || "").trim();
+  const divided = ((d + " " + sv).match(/divided\s+into\s+(.+?)\s+schedules?\b/i) || [])[1] || "";
+  const both = d + " ; " + sv;
+  const al = both.match(/["“”']?\b([A-H])\b["“”']?\s*[-–]?\s*schedule\b(?:\s+property)?\s*(?:was\s+|is\s+)?allotted\s+to\s+(.+?)(?=\s*\(|\s*[,;]|\s+vide\b|\s+dated\b|$)/i)
+          || both.match(/allotted\s+to\s+(?:him|her|them)?\s*(.+?)(?=\s*\(|\s*[,;]|\s+vide\b|\s+dated\b|$)/i);
+  let letter = "", allottee = "";
+  if(al){ if(al.length === 3){ letter = al[1].toUpperCase(); allottee = al[2].trim(); } else allottee = al[1].trim(); }
+  if(!letter){ const L = d.match(/["“”']?\b([A-H])\b["“”']?\s*[-–]?\s*schedule/i); if(L) letter = L[1].toUpperCase(); }
+  const svClean = sv.replace(/\s*,?\s*(?:and\s+)?(?:the\s+)?(?:["“”']?\b[A-H]\b["“”']?\s*[-–]?\s*schedule\s+(?:property\s+)?)?(?:was\s+|is\s+)?allotted\s+to\s+[^,;]+/i, "").replace(/[\s,;]+$/, "").trim();
+  return { parties, divided, letter, allottee, svClean };
+}
 function pron(name){
   const s = String(name||"");
   if(/\band\b|&|others|jointly/i.test(s)) return {his:"their", he:"they", has:"have"};
@@ -786,8 +801,16 @@ function templatePara(r, isFirst, addr){
       case "sale": case "salecon":
         return `${open} was originally owned and possessed by ${Y} through a ${r.type === "salecon" ? scLabel : label}${dated} being purchased from ${X}.`;
       // First Partition Deed: "… was originally owned and possessed by Mrs.Savithri and 3 others along with their Family members through his ancestral property and he has entered into a Partition Deed dated 03.11.2008 in Document No.8420/2008 with his family members and the A-Schedule was allotted to them for the land."
-      case "partition": { const koor = /koor\s*chit|koorchit/i.test(r.desc) ? "Partition Koor Chit" : "Partition Deed";
-        return `${open} was originally owned and possessed by ${ph(allParties,"name")} along with their Family members through their ancestral property and they have entered into a ${koor} dated ${date}${reg} with their family members and the ${sched ? `${sched.toUpperCase()}-Schedule` : "said property"} was allotted to ${allottedTo || (p.Y && p.Y !== allParties ? p.Y : "them")} for the land.`; }
+      // First Partition Deed (format file): "… was originally owned and possessed by Mrs.Savithri and 3 others along with their Family members through his ancestral property and he has entered into a Partition Deed dated 03.11.2008 in Document No.8420/2008 with his family members and the A-Schedule was allotted to them for the land."
+      // First Partition Koor Chit: "… along with their Family members through his ancestral property and he has entered into a Partition Koor Chit vide dated 15.09.1948 with his family members and the A-Schedule was allotted to him for the above said land."
+      case "partition": {
+        const pi = partitionInfo(r), koor = /koor\s*chit|koorchit/i.test(r.desc);
+        const who = pi.parties || allParties;
+        const dn = (p.docno.match(/No\.(\d+) of (\d{4})/) || []);
+        const to = pi.allottee || (p.Y && p.Y !== who ? p.Y : "them");
+        const open2 = `The said schedule mentioned property situated at ${ph(addr,"Village, Taluk, District")}` + (pi.svClean ? `, Comprised in ${formatSurvey(pi.svClean)}` : "") + ",";
+        return `${open2} was originally owned and possessed by ${ph(who,"name")} along with their Family members through his ancestral property and he has entered into a ${koor ? "Partition Koor Chit vide dated" : "Partition Deed dated"} ${date}${dn[1] ? ` in Document No.${dn[1]}/${dn[2]}` : ""} with his family members and the ${pi.letter ? `${pi.letter}-Schedule` : "said property"} was allotted to ${to} for the ${koor ? "above said land" : "land"}.`;
+      }
       // First Release Deed: "… was originally owned and possessed by Mrs.Roobavathi through her Self Acquired property by way of Release deed vide dated 20.03.2003 and registered as Document No. 2027 of 2003 released from her family members Mrs.Mariyammal and 4 others (5/6th Share of Release Mrs.Roobavathi)."
       case "release":
         return `${open} was originally owned and possessed by ${Y} through ${py.his} Self Acquired property by way of Release Deed${dated} released from ${py.his} family members ${X}${share ? ` (${share.replace(/\s+/g,"")} Share of Release ${Y})` : ""}.`;
@@ -869,7 +892,14 @@ function templatePara(r, isFirst, addr){
     case "release": return `The said ${X} ${px.has}${jt} released ${px.his} respective share of ${prop2} to and in favour of ${Y} under a Release Deed${dated}.`;
     case "gift": return `The said ${X} ${px.has} gifted ${land} to and in favour of ${Y} under a Gift Deed${dated}.`;
     // "Whereas Mr.Ganesan and 5 others have jointly entered into a family partition among themselves with regard to the above said property and other properties by a Partition Deed dated … and registered as Document No.2297 of 2016 … and the "B" schedule property Comprised in … was allotted to Mr.Ganesan."
-    case "partition": return `Whereas ${X} have jointly entered into a family partition among themselves with regard to the above said property and other properties by a Partition Deed dated ${date}${reg} and the property ${comp ? comp + " " : ""}was allotted to ${Y}.`;
+    // "Whereas Mr.Ganesan and 5 others have jointly entered into a family partition among themselves with regard to the above said property and other properties by a Partition Deed dated 20.06.2016 and registered as Document No.2297 of 2016 Whereas the properties were divided into A, B, C, D, E, F and G Schedules and the "B" schedule property Comprised in Old S.No.1751, S.No.2617 New S.No.2617/2 measuring with an extent of 220 Sq.ft., out of 1872 Sq.ft., of the building in the said Partition Deed was allotted to Mr.Ganesan."
+    case "partition": {
+      const pi = partitionInfo(r), who = pi.parties || p.X || p.Y;
+      const plural = pron(who).has === "have";
+      const sched = pi.letter ? `the "${pi.letter}" schedule property` : "the property";
+      const where = pi.svClean ? ` ${("Comprised in " + formatSurvey(pi.svClean)).replace(/[\s,;]+$/, "")}` : "";
+      return `Whereas ${ph(who,"name")} ${plural ? "have jointly" : "has"} entered into a family partition among themselves with regard to the above said property and other properties by a Partition Deed dated ${date}${reg}${pi.divided ? ` Whereas the properties were divided into ${pi.divided} Schedules and` : " and"} ${sched}${where} in the said Partition Deed was allotted to ${ph(pi.allottee || (plural ? "them" : ""), "name")}.`;
+    }
     // "Further Mr.Palayam and his wife Palayammal have jointly executed a Will Deed for the above said property Comprised in New S.No.43/1 measuring with an extent of 27 Cents … to in favour of their Daughters … under a Will Deed vide dated 26.05.1982 and registered as Document No.19 of 1982."
     case "will": return `Further ${X} ${px.has}${jt} executed a Will Deed for the above said property${comp ? " " + comp + "," : ""} to in favour of ${Y} under a Will Deed${dated}.`;
     // "It appears that Mrs.Mariyammal and 3 others have jointly executed a General Power of Attorney for part of the property, comprised in S.No.616/4 measuring with an extent of 65 cents …, to appoint Mr.Narayanan as a lawful Power Agent … under a General Power of Attorney Deed vide dated 23.07.1980 and registered as Document No.113 of 1980."
@@ -907,7 +937,7 @@ function templatePara(r, isFirst, addr){
         if(!lhRows.length || lhRows.every(x => x.mark === "yellow"))
           out.push(`Whereas the Legal Heir Certificate of Late ${Y.replace(/^Late\s+/i,"")} has not been produced for our perusal.`);
       }
-      if(!lhRowLater) out.push(`After the death of Late ${Y.replace(/^Late\s+/i,"")} ${py.his} legal heirs${heirs.length ? ` ${nameList(heirs)}` : ""} became the joint owners of the said property${comp ? `, ${comp}` : ""}.`);
+      if(!lhRowLater) out.push(`After the death of Late ${Y.replace(/^Late\s+/i,"")} ${py.his} legal heirs became the joint owners of the said property${comp ? `, ${comp}` : ""}.`);
       return out.join(" ");
     }
     // "It appears that Mr.Marudhupandian has availed a loan from the M/s.INDO Star Capital Finance Ltd., and on the security he has mortgaged the above said Property with M/s.INDO Star Capital Finance Ltd., and he has executed a Memorandum of Deposit of Title Deeds dated 01.08.2017 and registered as Document No.4856 of 2017"
@@ -1156,6 +1186,7 @@ function addBracketNotes(text, r){
     if(/^(?:original|photo\s?copy|xerox(?:\s+copy)?|copy|certified\s+copy|true\s+copy)\.?$/i.test(inner)) continue;   // never say original / copy
     if(/legal\s*heirs?|^heirs\b|^L\.?R\.?s?\b|survived\s+by|^(?:patta\s+)?holders?\b/i.test(inner)){                      // legal heirs: skip if already named
       const names = inner.match(new RegExp(PERSON_RE.source, "g")) || [];
+      if(r.type === "death") continue;                                   // heirs are named once, in "leaving behind …"
       if(names.length && names.every(n => t.includes(n))) continue;
     }
     if(norm(t).includes(norm(inner))) continue;                                          // already in the paragraph
@@ -1173,7 +1204,9 @@ function addBracketNotes(text, r){
       if(/^\s*\(/.test(t.slice(end))) continue;                                               // already followed by a bracket
       t = t.slice(0, end) + ` (${inner})` + t.slice(end); placed = true;
     }
-    if(!placed) t = t.replace(/\.\s*$/, "") + ` (${inner}).`;
+    // a bracket that belongs to a name not in this paragraph (e.g. "(Wife)" after an heir named in another paragraph) is not added
+    const prevName = new RegExp("(?:" + PERSON_RE.source + ")\\s*$").test(d.slice(0, m.index).replace(/\s+$/, ""));
+    if(!placed && !prevName) t = t.replace(/\.\s*$/, "") + ` (${inner}).`;
   }
   return t;
 }
@@ -1231,7 +1264,7 @@ RULES (follow strictly):
 1a. Dates: use only a date given in that row (its date or its document text). For an online document (Online Patta, online EC, online receipt, e-patta and the like) with no date in the row, do not mention any date at all.
 15. Rows marked "first_in_section": true start a new chain (a new survey number section): write them in the first-paragraph format of rule 2. Do not write the section headers themselves; the page adds them.
 26. Memorandum of Understanding: "Thereafter the M/s.Shubha Venture rep by its Partner Mr.Venkatesan (Land Owner) have jointly entered into a Memorandum of Understanding dated 03.03.2021 with M/s.AVA Associates rep by its Partner Mr.Anand Kumar (Developer) for develop the above said lands comprised in S.No.132/1A4 (Part) & S.No.132/1A13 (Part) (Old S.No.132/1A) & other S.Nos."
-23. Death / Legal Heir Certificate rows: name the legal heirs (from legal_heirs or the row's text), e.g. "Subsequently, on 31.08.2001, Mr.Palani, died intestate leaving behind Mr.Madurai Muthu, Mr.Vembuli and Mrs.Annapoorani as his only legal heirs. … After the death of Late Mr.Palani his legal heirs Mr.Madurai Muthu, Mr.Vembuli and Mrs.Annapoorani became the joint owners of the said property."
+23. Death / Legal Heir Certificate rows: name the legal heirs (from legal_heirs or the row's text), e.g. "Subsequently, on 31.08.2001, Mr.Palani, died intestate leaving behind Mr.Madurai Muthu, Mr.Vembuli and Mrs.Annapoorani as his only legal heirs. … After the death of Late Mr.Palani his legal heirs became the joint owners of the said property." Name the heirs only once, in the "leaving behind …" sentence.
 24. RERA certificate: "The Tamil Nadu Real Estate Regulation Authority Registration Certificate of Project No.TN/01/Layout/0354/2021 vide dated 22.09.2021 in the name of M/s.VGN Infrastructure Private Limited produced to us."
 25. Layout plan / planning permit: "The said Mr.J.Jaganathan had converted the above said properties into a Housing Plots and the said Layout has been approved by the Chennai Metropolitan Development Authority vide., approval No.PPD/L.O.136 of 2003 Letter No.L1/36502/2003 dated 12/12/2003. The Planning permit is produced and it is confirms the same."
 27. First (root) document that is not a sale deed: use the format file's first-document clause for that type (First Partition Deed, First Release Deed, First Settlement Deed, First Will, First Exchange Deed, First Possession Certificate, First Patta), still beginning "The said schedule mentioned property situated at <Village, Taluk, District>, Comprised in <survey no. and extent>,". E.g. partition: "… was originally owned and possessed by Mrs.Savithri and 3 others along with their Family members through their ancestral property and they have entered into a Partition Deed dated 03.11.2008 and registered as Document No.8420 of 2008 with their family members and the A-Schedule was allotted to them for the land."; release: "… was originally owned and possessed by Mrs.Roobavathi through her Self Acquired property by way of Release Deed vide dated 20.03.2003 and registered as Document No.2027 of 2003 released from her family members Mrs.Mariyammal and 4 others."
