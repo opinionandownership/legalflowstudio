@@ -220,7 +220,7 @@ const xesc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&l
 /* ---------- saved flows ---------- */
 // Shared server: the Google Apps Script web app that keeps every flow in one Google Drive folder, for everyone who uses this website.
 // Leave empty to keep flows in each visitor's own browser.
-const SHARED_URL = "https://script.google.com/macros/s/AKfycbxYNqNNEoHPnw4ipsNtYMBcS13LKFnMlBh_9h4Tz8WPqIT0XRjEMCVCcEHAV34UrM4/exec";
+const SHARED_URL = "https://script.google.com/macros/s/AKfycbwIhZ4iYNqYlDDGjuUl-lRCiE2sm4Da6kvTsBWG35Qf5CPD6M4d0dPojsQi-kXdlYs/exec";
 // stored privately per person in the page's store; if that isn't available to someone, in their own browser
 let db = null, me = null, histMode = "starting", history = [], histUnsub = null;
 const LOCAL_KEY = "flowStudio.history.v1";
