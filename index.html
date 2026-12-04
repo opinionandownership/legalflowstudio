@@ -341,7 +341,7 @@ async function flushSave(){ if(saveT){ clearTimeout(saveT); saveT = null; await 
 async function writeFlow(){
   saveT = null;
   if(swapped){ save(); return; }                        // an earlier flow is being copied to the shared folder this instant
-  if(!state.paras.length) return;                       // only generated flows go in the list
+  if(!state.paras.length && !(histMode === "shared" && srcBuf)) return;   // every uploaded sheet is recorded, even before a flow is made                       // only generated flows go in the list
   if(writing){ writeAgain = true; return; }             // one write at a time
   writing = true;
   const rec = flowRecord(); const id = state.flowId;
@@ -1703,7 +1703,18 @@ async function handleFile(file){
       // generate the flow automatically as soon as the Word file is uploaded
       startFlow();
     }
-  }catch(e){ setStatus("fileStatus", (e && e.message) || "Could not read that file.", "err"); }
+  }catch(e){
+    const msg = (e && e.message) || "";
+    setStatus("fileStatus", /central directory|zip|corrupt/i.test(msg) ? `${file.name} couldn't be opened as a Word file. Open it in Word, save it again as .docx, and upload it again.` : (msg || "Could not read that file."), "err");
+    if(histMode === "shared"){                          // still recorded in the shared folder and the index spreadsheet
+      try{
+        flushSave().catch(() => {});
+        srcBuf = await file.arrayBuffer(); srcName = file.name;
+        state = { flowId: uid() + uid(), createdAt: Date.now(), matter: file.name.replace(/\.docx$/i,""), address: "", rows: [], paras: [], chart:false, mode:"standalone" };
+        syncInputs(); renderRows(); renderPaper(); save();
+      }catch(e2){}
+    }
+  }
 }
 
 function syncInputs(){
