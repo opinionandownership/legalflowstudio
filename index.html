@@ -795,6 +795,10 @@ function partiesOf(d){
   const iss = d.match(/issued\s+by\s+(.+?)(?=\s*\(|\s+vide\b|\s+dated\b|\s+to\s+|\s+in\s+favou?r|\s+in\s+the\s+name\s+of\b|\s+for\s+the\b|\s*[-–,;:]?\s+(?:the\s+)?(?:legal\s*heirs?|L\.?R\.?s?\b|heirs\b|survived\s+by|leaving\s+behind|namely|viz)|$)/i);
   const adjWord = adj ? adj[0].toUpperCase() + adj.slice(1).toLowerCase() : "";
   if(/patta|chitta|adangal|\btslr\b|a[- ]register/i.test(D0)){ const h = pattaHolders(D0); if(h) Y = h; }   // all the patta holders of a joint patta
+  if(!Y && !m){                                          // "Death Certificate of Mr.Jaganatha Naicker", "Legal Heir Certificate for Late Mr.X"
+    const c = d.match(/(?:certificate|\bL\.?\s?H\.?\s?C\.?)\s+(?:of|for)\s+(?:the\s+)?(?:late\s+)?((?:Mr|Mrs|Ms|Miss|Dr|Thiru|Tmt|Selvi|Smt|Sri|Shri)\.?\s*.+?)(?=\s*\(|\s+issued\b|\s+vide\b|\s+dated\b|\s+who\b|\s*[-–,;:]|\s+(?:legal\s*heirs?|leaving|survived|namely|viz)\b|$)/i);
+    if(c) Y = c[1].trim();
+  }
   return { X, Y, adj: adjWord, docno: dn ? `${adjWord ? adjWord + " " : ""}Document No.${dn[1]} of ${dn[2]}` : "", patta: pn?pn[1]:"", issuer: iss?iss[1].trim():"" };
 }
 // the holders of a patta, every one of them for a joint patta, with "(S/o …)" / "(W/o …)" kept as written:
@@ -1024,7 +1028,7 @@ function templatePara(r, isFirst, addr){
     case "patta": return `${afterSale(r) ? "After the said purchase it appears that" : "Whereas it appears that"} mutation of Revenue records took place in the name of ${Y} and ${py.he} ${py.has} obtained the ${/online/i.test(r.desc) ? "Online " : ""}${/\bjoint\b/i.test(r.desc) ? "Joint " : ""}Patta bearing No.${ph(p.patta,"no.")} vide dated ${date}, issued by ${ph(p.issuer,"issuing authority")} in respect of ${inRespect} will proves it.`;
     // "Subsequently, on 31.08.2001, Mr.Palani, died intestate leaving behind … as his only legal heirs. Whereas the Death Certificate issued by Corporation of Chennai dated 18.12.2012 proves it. Whereas the Legal Heir Certificate issued by Tahsildar of … dated 23.08.2013 in the name of Late Mr.Palani proves it. After the death of Late Mr.Palani his legal heirs became the joint owners of the said property."
     case "death": {
-      const LH_RE = /legal\s*heir|heirship|\bl\.?\s?h\.?\s?c\b|succession\s+certificate|family\s+member(?:ship)?\s+certificate|surviving\s+members?\s+certificate/i;
+      const LH_RE = LH_CERT_RE;
       const isDeath = /death/i.test(r.desc), isLH = LH_RE.test(r.desc);
       // the certificate's name as written in the list ("Legal Heirship Certificate", "Succession Certificate"; "LHC" = Legal Heir Certificate)
       const lhName = ((r.desc.match(/(legal\s*heir(?:ship)?\s+certificate|succession\s+certificate|family\s+member(?:ship)?\s+certificate|surviving\s+members?\s+certificate)/i) || [])[1] || "Legal Heir Certificate")
@@ -1032,7 +1036,7 @@ function templatePara(r, isFirst, addr){
       // only the other death / legal heir rows of the SAME person
       const keyOf = v => String(v||"").replace(/^Late\s+/i,"").replace(/\s+/g,"").toLowerCase();
       const others = draftRows().filter(x => x.id !== r.id && x.type === "death" && keyOf(partiesOf(x.desc).Y) === keyOf(p.Y));
-      const lhRowLater = isDeath && !isLH && others.some(x => LH_RE.test(x.desc));   // the legal heir row closes the chain
+      const lhRowLater = isDeath && !isLH && others.some(x => LH_RE.test(x.desc) && x.mark !== "yellow");   // the legal heir row closes the chain
       const deathRowBefore = isLH && !isDeath && others.some(x => /death/i.test(x.desc));       // the death row already said "died intestate"
       const dod = (r.desc.match(/(?:died|death|DOD'?S?)\D{0,20}?(\d{1,2}[.\/-]\d{1,2}[.\/-]\d{4})/i) || [])[1];
       const by = p.issuer ? ` issued by ${p.issuer}` : "";
@@ -1206,6 +1210,16 @@ function docKey(r){
   if(dn) return "D:" + dn.replace(/^\w+\s+(?=Document)/, "").toLowerCase();
   return "T:" + String(r.desc || "").toLowerCase().replace(/[^a-z0-9]+/g, "") + "|" + String(r.date || "").replace(/\D/g, "");
 }
+// "Legal Heir Certificate", "Legal Heirship Certificate", "LHC", "Succession Certificate" … – not a "Legal heirs: …" list
+const LH_CERT_RE = /legal\s*heir(?:ship)?\s*cert|legal\s*heirship(?!\s*[:\-–])|\bl\.?\s?h\.?\s?c\b|succession\s+certificate|family\s+member(?:ship)?\s+certificate|surviving\s+members?\s+certificate/i;
+// a legal heir certificate that was not produced (yellow) for someone whose death certificate is listed:
+// it is stated in that death paragraph ("… has not been produced for our perusal"), not as a paragraph of its own
+function lhFolded(r, rows){
+  if(r.type !== "death" || r.mark !== "yellow" || !LH_CERT_RE.test(r.desc) || /death/i.test(r.desc)) return false;
+  const key = v => String(v||"").replace(/^Late\s+/i,"").replace(/\s+/g,"").toLowerCase();
+  const who = key(partiesOf(r.desc).Y);
+  return !!who && rows.some(x => x !== r && x.type === "death" && x.mark !== "red" && /death/i.test(x.desc) && !LH_CERT_RE.test(x.desc) && key(partiesOf(x.desc).Y) === who);
+}
 function flowPlan(){
   const plan = []; let first = true; const seen = new Set();
   state.rows.forEach(r => {
@@ -1216,6 +1230,7 @@ function flowPlan(){
       return;
     }
     if(r.mark === "red" || !(r.desc||"").trim()) return;
+    if(lhFolded(r, state.rows)) return;
     const k = docKey(r);
     if(seen.has(k)) return;                              // repeated document
     seen.add(k);
