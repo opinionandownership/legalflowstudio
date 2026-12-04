@@ -134,7 +134,8 @@ dialog{border:1px solid var(--line);border-radius:10px;padding:0;max-width:560px
     <div class="card" id="histCard">
       <h2>Previous flows <span class="pill" id="histCount" style="letter-spacing:0;text-transform:none"></span></h2>
       <div class="hist-tools">
-        <input type="text" id="histSearch" placeholder="Search by matter, borrower, file or village">
+        <input type="text" id="histSearch" placeholder="Search by borrower, party, file, village, survey or document no.">
+        <a id="sheetLink" href="#" target="_blank" rel="noopener" style="display:none;white-space:nowrap;font-size:13px">Open the index spreadsheet</a>
       </div>
       <div class="hist" id="hist"><div class="none">Loading…</div></div>
       <div class="hint" id="histNote" style="margin-top:6px"></div>
@@ -268,6 +269,16 @@ function srvReason(e){
   if(/failed to fetch|networkerror|load failed/i.test(m)) return "the server refused the request from this website (usually the deployment's \u201cWho has access\u201d is not set to \u201cAnyone\u201d, or the deployment was removed)";
   return m;
 }
+// words people may search for later: survey numbers, document numbers, party names, from the list of documents
+function searchWords(){
+  const parts = [];
+  for(const r of state.rows || []){
+    if(r.kind === "header"){ parts.push(r.text || ""); continue; }
+    parts.push(r.survey || "", r.desc || "", r.heirs || "");
+  }
+  return parts.join(" | ").replace(/\s+/g, " ").trim().slice(0, 1500);
+}
+let sheetUrl = "";
 async function wordForSave(){
   const blob = srcBuf ? (await buildInserted()).blob : await buildStandalone();
   return bufToB64(await blob.arrayBuffer());
@@ -279,7 +290,9 @@ async function refreshShared(quiet){
   try{
     const out = await srv("list");
     history = (out.items || []).map(x => Object.assign({ shared: true }, x));
+    if(out.sheetUrl){ sheetUrl = out.sheetUrl; showSheetLink(); }
     renderHistory();
+    moveLocalFlows();
     $("histNote").innerHTML = `Shared with everyone who uses this website · saved in the Google Drive folder “Legal Flow Studio – Shared Files”.`;
   }catch(e){
     console.error("Shared folder:", e);
@@ -288,12 +301,46 @@ async function refreshShared(quiet){
   }finally{ refreshing = false; }
 }
 
+function showSheetLink(){
+  const a = $("sheetLink"); if(!a) return;
+  if(/^https:\/\/docs\.google\.com\//.test(sheetUrl)){ a.href = sheetUrl; a.style.display = ""; }
+}
+// flows saved earlier in this browser only are copied into the shared folder once, so everyone can find them
+let moving = false, swapped = false;
+async function moveLocalFlows(){
+  if(moving || histMode !== "shared") return;
+  const have = new Set(history.map(h => h.id));
+  const todo = localList().filter(x => x && x.id && (x.paras || []).length && !have.has(x.id));
+  if(!todo.length) return;
+  moving = true;
+  const keep = { state, srcBuf, srcName };
+  let done = 0;
+  try{
+    for(const rec of todo){
+      if(writing) break;                                  // never mix with a save of the flow on screen
+      swapped = true;
+      state = { flowId: rec.id, createdAt: rec.createdAt || Date.now(), matter: rec.matter || "", address: rec.address || "", rows: rec.rows || [], paras: rec.paras || [], chart:false, mode:"standalone" };
+      srcName = rec.srcName || ""; srcBuf = null; if(rec.src){ try{ srcBuf = b64ToBuf(rec.src); }catch(e){} }
+      let word = ""; try{ word = await wordForSave(); }catch(e){}
+      const full = Object.assign({}, rec, { kind:"flow", count: (rec.paras||[]).length, src: rec.src || undefined }); delete full.id;
+      const keywords = searchWords();
+      state = keep.state; srcBuf = keep.srcBuf; srcName = keep.srcName; swapped = false;   // put the screen back before waiting on the server
+      const out = await srv("save", { id: rec.id, record: full, word, wordName: (rec.matter || rec.srcName || "Flow").replace(/\.docx$/i, ""), keywords });
+      history.push({ id: rec.id, shared: true, matter: rec.matter, srcName: rec.srcName, address: rec.address, keywords, count: full.count, createdAt: rec.createdAt, updatedAt: rec.updatedAt, wordUrl: out.wordUrl || "", srcUrl: out.srcUrl || "" });
+      localDel(rec.id); done++;
+    }
+  }catch(e){ console.error("Moving earlier flows:", e); }
+  finally{ state = keep.state; srcBuf = keep.srcBuf; srcName = keep.srcName; swapped = false; moving = false; }
+  if(done){ renderHistory(); $("histNote").textContent = `${done} flow${done > 1 ? "s" : ""} saved earlier in this browser ${done > 1 ? "are" : "is"} now in the shared folder.`; }
+}
+
 let saveT = null, writing = false, writeAgain = false;
 function save(){ clearTimeout(saveT); saveT = setTimeout(writeFlow, 1200); }
 function saveSoon(){ save(); }
 async function flushSave(){ if(saveT){ clearTimeout(saveT); saveT = null; await writeFlow(); } }
 async function writeFlow(){
   saveT = null;
+  if(swapped){ save(); return; }                        // an earlier flow is being copied to the shared folder this instant
   if(!state.paras.length) return;                       // only generated flows go in the list
   if(writing){ writeAgain = true; return; }             // one write at a time
   writing = true;
@@ -302,8 +349,10 @@ async function writeFlow(){
     if(histMode === "shared"){
       const full = flowRecord(true);
       let word = ""; try{ word = await wordForSave(); }catch(e){ word = ""; }
-      const out = await srv("save", { id, record: full, word, wordName: fileBase() });
-      const meta = { id, shared: true, matter: full.matter, srcName: full.srcName, address: full.address, count: full.count, createdAt: full.createdAt, updatedAt: full.updatedAt, wordUrl: out.wordUrl || "" };
+      const keywords = searchWords();
+      const out = await srv("save", { id, record: full, word, wordName: fileBase(), keywords });
+      if(out.sheetUrl){ sheetUrl = out.sheetUrl; showSheetLink(); }
+      const meta = { id, shared: true, matter: full.matter, srcName: full.srcName, address: full.address, keywords, count: full.count, createdAt: full.createdAt, updatedAt: full.updatedAt, wordUrl: out.wordUrl || "", srcUrl: out.srcUrl || "" };
       history = [meta].concat(history.filter(x => x.id !== id)); renderHistory();
     }
     else if(histMode === "db"){
@@ -354,7 +403,7 @@ async function initHistory(){
 function renderHistory(){
   const box = $("hist"); const q = ($("histSearch").value || "").toLowerCase().trim();
   const list = history.slice().sort((a,b) => (b.updatedAt||0) - (a.updatedAt||0))
-    .filter(h => !q || [h.matter, h.srcName, h.address].join(" ").toLowerCase().includes(q));
+    .filter(h => !q || q.split(/\s+/).every(w => [h.matter, h.srcName, h.address, h.keywords, (h.paras || []).map(p => p.text).join(" ")].join(" ").toLowerCase().includes(w)));
   $("histCount").textContent = history.length ? String(history.length) : "";
   if(histMode === "starting"){ box.innerHTML = `<div class="none">Loading…</div>`; return; }
   if(!history.length){ box.innerHTML = `<div class="none">No flows yet. Every flow ${histMode === "shared" ? "anyone generates on this website" : "you generate"} is saved here automatically.</div>`; return; }
@@ -362,7 +411,8 @@ function renderHistory(){
   box.innerHTML = list.map(h => {
     const when = h.updatedAt ? new Date(h.updatedAt).toLocaleString("en-IN", {day:"2-digit", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}) : "";
     const meta = [when, `${h.count || (h.paras||[]).length} paragraphs`, h.srcName || "", h.address || ""].filter(Boolean).map(esc).join(" · ")
-      + (h.wordUrl && /^https:\/\/(?:docs|drive)\.google\.com\//.test(h.wordUrl) ? ` · <a href="${esc(h.wordUrl)}" target="_blank" rel="noopener">Word file in Drive</a>` : "");
+      + (h.srcUrl && /^https:\/\/(?:docs|drive)\.google\.com\//.test(h.srcUrl) ? ` · <a href="${esc(h.srcUrl)}" target="_blank" rel="noopener">Uploaded sheet</a>` : "")
+      + (h.wordUrl && /^https:\/\/(?:docs|drive)\.google\.com\//.test(h.wordUrl) ? ` · <a href="${esc(h.wordUrl)}" target="_blank" rel="noopener">Word file</a>` : "");
     return `<div class="item${h.id === state.flowId ? " current" : ""}" data-id="${esc(h.id)}">
       <div style="min-width:0"><div class="t" data-h="open" title="Open this flow">${esc(h.matter || h.srcName || "Untitled flow")}</div><div class="m">${meta}</div></div>
       <div class="b"><button data-h="open">Open</button><button data-h="dl">Download</button><button data-h="del" title="Delete this saved flow">✕</button></div>
