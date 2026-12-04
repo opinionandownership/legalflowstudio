@@ -257,9 +257,16 @@ async function srv(action, payload = {}){
   } else {
     res = await fetch(SHARED_URL, { method: "POST", redirect: "follow", body: JSON.stringify(Object.assign({ action }, payload)) });
   }
-  const out = await res.json();
+  let out = null;
+  try{ out = await res.json(); }
+  catch(e){ throw new Error("the server sent back a Google page instead of data (usually a sign-in page – the deployment's \u201cWho has access\u201d must be \u201cAnyone\u201d)"); }
   if(!out || !out.ok) throw new Error((out && out.error) || "The shared folder did not answer.");
   return out;
+}
+function srvReason(e){
+  const m = String((e && e.message) || e || "");
+  if(/failed to fetch|networkerror|load failed/i.test(m)) return "the server refused the request from this website (usually the deployment's \u201cWho has access\u201d is not set to \u201cAnyone\u201d, or the deployment was removed)";
+  return m;
 }
 async function wordForSave(){
   const blob = srcBuf ? (await buildInserted()).blob : await buildStandalone();
@@ -275,7 +282,9 @@ async function refreshShared(quiet){
     renderHistory();
     $("histNote").innerHTML = `Shared with everyone who uses this website · saved in the Google Drive folder “Legal Flow Studio – Shared Files”.`;
   }catch(e){
-    if(!quiet) $("histNote").textContent = "The shared folder can't be reached just now. New flows are kept in this browser until it can.";
+    console.error("Shared folder:", e);
+    if(!history.length){ history = localList(); renderHistory(); }
+    if(!quiet || !history.some(x => x.shared)) $("histNote").textContent = "The shared folder can't be reached – " + srvReason(e) + ". Flows are kept in this browser until it can.";
   }finally{ refreshing = false; }
 }
 
@@ -308,7 +317,7 @@ async function writeFlow(){
       history = localList(); renderHistory();
     }
   }catch(e){
-    if(histMode === "shared"){ localPut(Object.assign({id}, rec)); $("histNote").textContent = "This flow couldn't be saved to the shared folder just now, so it's kept in this browser. It will be saved there on your next change."; }
+    if(histMode === "shared"){ localPut(Object.assign({id}, rec)); console.error("Shared save:", e); $("histNote").textContent = "This flow couldn't be saved to the shared folder (" + srvReason(e) + "), so it's kept in this browser. It will be saved there on your next change."; history = [Object.assign({id}, rec)].concat(history.filter(x => x.id !== id)); renderHistory(); }
     else if(e && e.code === "quota_exceeded"){ $("histNote").textContent = "Your saved flows are full. Delete some old flows to keep saving new ones."; }
     else { switchToLocal("Saving to your account isn't available here, so your flows are saved in this browser only."); localPut(Object.assign({id}, rec)); history = localList(); renderHistory(); }
   }finally{
