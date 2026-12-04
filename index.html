@@ -471,7 +471,7 @@ function detectType(d){
   if(/building\s+(?:plan|permit|approval|sanction)|planning\s+permission\s+for\s+(?:the\s+)?(?:construction|building)/.test(s)) return "building";
   if(/rectification/.test(s)) return "rectification";
   if(/layout\s+(?:plan|approval|copy|map|sanction)|approved\s+layout|planning\s+permit|\bppd\s*\/?\s*l\.?\s*o\b|^\s*layout\b/.test(s) && !/sale\s+deed|settlement|gift\s+deed|release/.test(s)) return "layout";
-  if(/\beb\b|electricity|consumption card|current consumption|service connection|\btneb\b|tangedco/.test(s)) return "eb";
+  if(/\beb\b|\be\.\s?b\b\.?|electricity|consumption\s+card|current\s+consumption|current\s+bill|power\s+bill|service\s+connection|consumer\s+no|\btneb\b|tangedco|\btnpdcl\b/.test(s)) return "eb";
   if(/sale\s*(?:cum|and|&|-)\s*construction|construction\s*(?:cum|and|&)\s*sale|agreement\s+for\s+sale(?:\s+of\s+land)?[\s,]+(?:development\s+and\s+)?construction/.test(s)) return "salecon";
   if(/declaration/.test(s)) return "declaration";
   if(/exchange\s+deed|deed\s+of\s+exchange/.test(s)) return "exchange";
@@ -539,6 +539,22 @@ function mapColumns(grid){
     const better = head.findIndex((h,i) => i !== date && i !== desc && /survey|extent|sy\.?\s?no|schedule|property\s+details|details\s+of\s+(?:the\s+)?property|\barea\b/.test(h) && !serialCol(i));
     if(better >= 0) survey = better;
   }
+  // a separate Extent / Area column, and the label a bare survey number needs ("Sy.No." column holding "50/1")
+  const SVW = /survey|sy\.?\s?no|s\.?\s?f\.?\s?no|t\.?\s?s\.?\s?no|r\.?\s?s\.?\s?no|\bs\.?\s?no|schedule|property\s+details|details\s+of\s+(?:the\s+)?property|plot\s+no|flat\s+no/;
+  const EXW = /extent|\barea\b|acreage|measurement/;
+  if(survey >= 0 && !SVW.test(head[survey]) && EXW.test(head[survey])){
+    const sw = head.findIndex((h,i) => i !== survey && i !== date && i !== desc && SVW.test(h) && !serialCol(i));
+    if(sw >= 0) survey = sw;
+  }
+  let extent = -1, surveyLabel = "", extentUnit = "";
+  if(survey >= 0 && !(SVW.test(head[survey]) && EXW.test(head[survey]))){
+    extent = head.findIndex((h,i) => i !== survey && i !== date && i !== desc && EXW.test(h) && !serialCol(i));
+  }
+  if(survey >= 0 && !EXW.test(head[survey])){
+    const h = head[survey];
+    surveyLabel = /s\.?\s?f\.?\s?no/.test(h) ? "S.F.No." : /t\.?\s?s\.?\s?no/.test(h) ? "T.S.No." : /r\.?\s?s\.?\s?no/.test(h) ? "R.S.No." : /survey|sy\.?\s?no|\bs\.?\s?no/.test(h) ? "S.No." : "";
+  }
+  if(extent >= 0){ const u = (grid[0][extent].text.match(/(sq\.?\s?ft\.?|sq\.?\s?mtrs?\.?|cents?|acres?|hectares?|grounds?)/i) || [])[1]; if(u) extentUnit = u; }
   if(date>=0 && desc>=0 && !grid[0].some(c=>DATE_RE.test(c.text))) hasHeader = true;
   if(!hasHeader){
     const n = Math.max(...grid.map(r=>r.length));
@@ -554,7 +570,7 @@ function mapColumns(grid){
     const sv = others.filter(s=>s.i!==desc && s.i>desc).sort((a,b)=>b.surveys-a.surveys)[0];
     survey = sv && sv.surveys>0 ? sv.i : -1;
   }
-  return {date, desc, survey, hasHeader};
+  return {date, desc, survey, extent, surveyLabel, extentUnit, hasHeader};
 }
 
 async function readDocx(file){
@@ -568,7 +584,7 @@ async function readDocx(file){
   if(grid){
     const m = mapColumns(grid);
     const body = m.hasHeader ? grid.slice(1) : grid;
-    let carrySurvey = "";
+    let carrySurvey = "", prevSv = "", prevEx = "";
     const heirCol = m.hasHeader ? grid[0].findIndex(c => /heir|legal\s+representative|\blrs?\b|survived/i.test(c.text)) : -1;
     const maxCols = Math.max(...grid.map(x => x.reduce((n, c) => n + (c.span||1), 0)));
     for(const r of body){
@@ -603,7 +619,14 @@ async function readDocx(file){
       // only a real date from the date column is used (an "Online" / "-" entry gives no date)
       const dateTxt = DATE_RE.test(d.text) ? d.text.trim() : "";
       const descTxt = dropCombinedModt(cleanDesc(ds.text));
-      let survey = sv.text;
+      // survey number and extent: one column, or "Survey No." and "Extent" columns side by side; "-do-" repeats the row above
+      const DITTO = /^\s*(?:-?\s*do\s*-?|ditto|same(?:\s+as\s+above)?|as\s+above|〃|"|''|”)\s*\.?\s*$/i;
+      let svRaw = sv.text.trim(), exRaw = (m.extent >= 0 && r[m.extent]) ? r[m.extent].text.trim() : "";
+      if(DITTO.test(svRaw)) svRaw = prevSv; if(DITTO.test(exRaw)) exRaw = prevEx;
+      if(svRaw) prevSv = svRaw; if(exRaw) prevEx = exRaw;
+      if(svRaw && m.surveyLabel && /^\d/.test(svRaw) && !new RegExp("^" + SV_AREA, "i").test(svRaw)) svRaw = m.surveyLabel + svRaw;
+      if(exRaw && m.extentUnit && /^[\d.,\s½¼¾\/]+$/.test(exRaw)) exRaw = `${exRaw} ${m.extentUnit}`;
+      let survey = svRaw && exRaw ? `${svRaw} – ${exRaw}` : (svRaw || (exRaw ? `measuring with an extent of ${exRaw}` : ""));
       if(survey) carrySurvey = survey;
       const type = detectType(descTxt);
       // a Declaration Deed's reason is in the column right after the document column
@@ -636,13 +659,13 @@ async function readDocx(file){
 function partiesOf(d){
   let X="", Y="";
   const D0 = String(d||"");
-  d = D0.replace(/\s*\(?\s*(?:Adj\w*\.?\s*)?Doc(?:ument)?\.?\s*No\.?\s*:?\s*\d+\s*(?:\/|of)\s*\d{4}\s*\)?/gi, " ").replace(/\s{2,}/g, " ").trim();      // "… in favour of Mr.A Doc.No.1067/2004": the number is not part of the name
+  d = D0.replace(new RegExp(String.raw`\s*,?\s*(?:in\s+respect\s+of\s+|comprised\s+in\s+|in\s+|for\s+|of\s+|bearing\s+)?(?:the\s+)?(?:land\s+|property\s+)?(?:comprised\s+in\s+)?` + SV_IN_DESC.source, "gi"), " ").replace(/\s*\(?\s*(?:Adj\w*\.?\s*)?Doc(?:ument)?\.?\s*No\.?\s*:?\s*\d+\s*(?:\/|of)\s*\d{4}\s*\)?/gi, " ").replace(/\s{2,}/g, " ").trim();      // "… in favour of Mr.A Doc.No.1067/2004": the number is not part of the name
   const m = d.match(/(?:executed|issued|given|granted)\s+by\s+(?:the\s+)?(.+?)\s+(?:to\s+)?(?:and\s+)?in\s+favou?r\s+of\s+(.+?)(?=\s*\(|\s+vide\b|\s+dated\b|\s+for\s+the\b|$)/i);
   if(m){ X=m[1].trim(); Y=m[2].trim(); }
   else{
     const e = d.match(/(?:entered\s+(?:into\s+)?)?between\s+(.+?)\s+(?:and|along with|with)\s+(.+?)(?=\s*\(|$)/i);
     if(e){ X=e[1].trim(); Y=e[2].trim(); }
-    const n = d.match(/in\s+the\s+name\s+of\s+(?:late\s+)?(.+?)(?=\s*\(|\s+issued\b|\s+vide\b|\s+for\b|$)/i);
+    const n = d.match(/in\s+the\s+name\s+of\s+(?:late\s+)?(.+?)(?=\s*\(|\s+issued\b|\s+vide\b|\s+for\b|\s*,?\s*(?:Service|Consumer|S\.?\s?C\.?)\s*(?:Connection\s*)?No\b|$)/i);
     if(n) Y = n[1].trim();
     const ex = !m && d.match(/(?:executed|issued)\s+by\s+(?:the\s+)?(.+?)(?=\s*\(|\s+to\s+appoint|\s+vide\b|$)/i);
     if(ex && !X) X = ex[1].trim();
@@ -959,13 +982,21 @@ function templatePara(r, isFirst, addr){
     case "declaration": return `Whereas ${p.X || p.Y || "the said owner"} ${pron(p.X || p.Y).has} executed a Declaration Deed vide dated ${date}${reg}${comp ? ` in respect of ${prop}` : ""}${reasonPhrase}.`;
     case "eb": {
       // "The electricity consumption card vide Receipt [dated …,] Service No.xxxxx, in the name of …"
-      const sv = (r.desc.match(/Service\s*(?:Connection\s*)?No\.?\s*[:\-–]?\s*([0-9][0-9\-\/ ]*[0-9])/i) || [])[1];
+      const sv = (r.desc.match(/(?:Service|S\.?\s?C\.?)\s*(?:Connection\s*)?No\.?\s*[:\-–]?\s*([0-9][0-9\-\/ ]*[0-9])/i) || [])[1];
+      const cn = !sv && (r.desc.match(/Consumer\s*No\.?\s*[:\-–]?\s*([0-9][0-9\-\/ ]*[0-9])/i) || [])[1];
       const nm = p.Y && !/^\[/.test(Y) ? p.Y : "";
       const parts = [`The electricity consumption card vide Receipt${r.date ? ` dated ${r.date}` : ""}`];
       if(sv) parts.push(`Service No.${sv.replace(/\s+/g,"")}`);
+      else if(cn) parts.push(`Consumer No.${cn.replace(/\s+/g,"")}`);
       if(nm) parts.push(`in the name of ${nm}`);
       if(comp) parts.push(`for the property ${comp.replace(/^Comprised/, "comprised")}`);
-      return parts.join(", ").replace(/Receipt, Service/, "Receipt Service") + ".";
+      const ebText = parts.join(", ").replace(/Receipt, (Service|Consumer)/, "Receipt $1") + ".";
+      // a row with both the property tax receipt and the EB card: both paragraphs, tax first (as in the format file)
+      if(/property\s+tax|house\s+tax|municipal\s+tax/i.test(r.desc)){
+        const per = (r.desc.match(/(?:period\s+(?:from\s+)?|for\s+the\s+year\s+)(\d{4}\s*[-–]\s*\d{2,4})/i) || [])[1];
+        return `${Y} has paid the Property Tax${per ? ` for the period from ${per.replace(/\s+/g,"")}` : ""} vide Receipt dated ${date} for the said Property${ofProp ? "," + ofProp : ""} in ${py.his} name. ${ebText.replace(/^The/, "The")}`;
+      }
+      return ebText;
     }
     // "Mrs.Shanthi had paid the Property Tax for the period from 2015-2019 vide Receipt dated 05.07.2019 for the said Property in her name."
     case "tax": { const per = (r.desc.match(/(?:period\s+(?:from\s+)?|for\s+the\s+year\s+)(\d{4}\s*[-–]\s*\d{2,4})/i) || [])[1];
@@ -997,11 +1028,23 @@ function draftRows(){ return state.rows.filter(r => r.kind !== "header" && r.mar
 // After a survey-number header the chain starts again with "The said schedule mentioned property situated at …";
 // after a "Common documents" header the flow simply continues.
 // survey number and extent for a row: the survey column, or failing that the S.No. / extent written in the document's own text
-const SV_IN_DESC = /((?:Old\s+|New\s+)?(?:R\.|T\.)?(?:S\.?\s?Nos?|Survey\s+Nos?|Sy\.?\s?Nos?)\.?\s*\d[\dA-Za-z\/\-]*(?:\s*(?:,|&|and)\s*(?:(?:Old\s+|New\s+)?(?:T\.)?S\.?\s?Nos?\.?\s*)?\d[\dA-Za-z\/\-]*)*(?:\s*\(?\s*Part\s*\)?)?(?:\s*,?\s*(?:bearing\s+)?Plot\s*No\.?\s*[\w\/\-]+)?(?:\s*,?\s*(?:measuring\s+(?:with\s+)?an\s+extent\s+of|admeasuring|[-–—])\s*(?:Acres?\s+)?[\d.,½¼¾\/]+\s*(?:Sq\.?\s?ft\.?|Sq\.?\s?Feet|Sq\.?\s?Mtrs?\.?|Cents?|Acres?|Hectares?|Grounds?)(?:\s*\d[\d.,]*\s*Cents?)?)?)/i;
+const SV_LABEL = String.raw`(?:Old\s+|New\s+)?(?:(?<![A-Za-z])(?:R|T)\.\s?)?(?<![A-Za-z])(?:S\.?\s?F\.?\s?Nos?|S\.?\s?Nos?|Survey\s+Nos?|Sy\.?\s?Nos?)\.?`;
+const SV_AREA = String.raw`(?:Acres?\s+)?[\d.,½¼¾\/]+(?:\s?[½¼¾])?\s*(?:Sq\.?\s?(?:ft|feet|Mtrs?|Meters?|Metres?|Yds?|Yards?)\.?|Cents?|Acres?|Ac\.?|Hectares?|Hec\.?|Grounds?|Ares?)(?:\s*(?:and\s+)?[\d.,]+\s*Cents?)?`;
+const SV_NOT_AREA = String.raw`(?![\d.,]*\s*(?:Sq|Cents?|Acres?|Ac\b|Hec|Grounds?|Ares?))`;
+const SV_SEP = String.raw`(?:\s*,?\s*(?:measuring(?:\s+with)?(?:\s+an)?(?:\s+extent)?(?:\s+of)?|admeasuring|extent(?:\s+of)?|[-–—])?\s*)`;
+const SV_IN_DESC = new RegExp(String.raw`(${SV_LABEL}\s*\d[\dA-Za-z\/\-]*${SV_NOT_AREA}(?:\s*(?:,|&|and)\s*(?:${SV_LABEL}\s*)?\d[\dA-Za-z\/\-]*${SV_NOT_AREA})*(?:\s*\(?\s*Part\s*\)?)?(?:\s*,?\s*(?:bearing\s+)?Plot\s*No\.?\s*[\w\/\-]+)?(?:${SV_SEP}${SV_AREA})?)`, "i");
 function surveyOf(r){
   if((r.survey || "").trim()) return trimScheduleAddress(r.survey.trim());
   const m = String(r.desc || "").match(SV_IN_DESC);
-  return m ? m[1].replace(/[\s,;]+$/, "").trim() : "";
+  if(!m) return "";
+  let v = m[1].replace(/[\s,;]+$/, "").trim();
+  // "Survey No 120/2B, 30 Cents" / "R.S.No.45/3 measuring 20 cents" → "… measuring with an extent of …"
+  const a = v.match(new RegExp(SV_AREA + "$", "i"));
+  if(a && !/measuring\s+with\s+an\s+extent\s+of\s*$/i.test(v.slice(0, a.index))){
+    const head = v.slice(0, a.index).replace(new RegExp(SV_SEP + "$", "i"), "").trim();
+    if(head) v = `${head} measuring with an extent of ${a[0].trim()}`;
+  }
+  return v;
 }
 // an address written inside the schedule ("… situated at Door No.12, 3rd Street, …, Padi Village, Ambattur Taluk, Chennai District")
 // keeps only its village, taluk and district; flat / door / street details are left out
