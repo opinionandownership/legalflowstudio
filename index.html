@@ -154,6 +154,79 @@ table.docs th{background:var(--ivory-2)}
 table.docs tr.hdr td{background:var(--ivory-3)}
 button.primary{background:var(--red);border-color:var(--red)}
 a{color:var(--red)}
+
+/* ---------- one look throughout: deep red + light ivory, one radius, one button style, one input style ---------- */
+:root{ --r:6px; --frame:0 0 0 2px var(--ivory-2),0 0 0 4px var(--red); --ok:#5b3a2e; --warn:#8a5a12; }
+html,body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink)}
+::selection{background:#ecd2cb}
+*{scrollbar-color:#c9a9a0 var(--ivory-2);scrollbar-width:thin}
+/* frames: top-bar boxes, sections, the flow page all share the same double red line and radius */
+.tb-btn,.tb-box{border-radius:var(--r)}
+.block,.paper-frame{border-radius:calc(var(--r) + 2px);box-shadow:var(--frame)}
+.paper-frame{overflow:hidden}
+.upload .drop{border:2px solid var(--red);border-radius:calc(var(--r) + 2px);background:var(--ivory)}
+.upload .drop:hover,.upload .drop.over{background:#fff;border-color:var(--red-2)}
+.upload .drop-t{color:var(--red)}
+.block h2.bar.light{color:var(--red)}
+/* buttons: one secondary style (ivory with a red line), one primary (deep red) */
+button{font:600 12.5px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:.03em;border:1.5px solid var(--red);background:var(--ivory);color:var(--red);border-radius:var(--r);padding:8px 14px}
+button:hover{background:var(--red-soft);border-color:var(--red)}
+button.primary,.tb-btn{background:var(--red);color:var(--ivory);border-color:var(--red)}
+button.primary:hover,.tb-btn:hover{background:var(--red-2);border-color:var(--red-2)}
+.tb-btn{font-size:14px;letter-spacing:.06em;padding:0 16px}
+.tb-btn.tb-main{font-size:15px}
+/* inputs */
+input[type=text],textarea,select{border:1px solid var(--line);border-radius:var(--r);background:#fff;color:var(--ink)}
+input[type=text]:focus,textarea:focus,select:focus{outline:2px solid #ecd2cb;border-color:var(--red)}
+::placeholder{color:#a8988c}
+.fld{color:var(--red);font-weight:600;font-size:11.5px}
+/* status lines: ink for information, deep red for problems */
+.status{font-weight:500}
+.status.ok{color:var(--ok)} .status.ok::before{content:"✓ ";color:var(--red)}
+.status.warn{color:var(--warn)} .status.err{color:var(--red);font-weight:600}
+.hint{color:var(--muted)}
+/* list of documents: fits its box, ivory header, red details */
+.tablewrap{border:1px solid var(--line);border-radius:var(--r);background:#fff}
+table.docs{min-width:0;table-layout:fixed}
+table.docs th{background:var(--ivory-2);color:var(--red);font-size:11px;letter-spacing:.05em;text-transform:uppercase;border-bottom:1.5px solid var(--red)}
+table.docs th:nth-child(1){width:28px} table.docs th:nth-child(2){width:92px} table.docs th:nth-child(4){width:26%}
+table.docs th:nth-child(5){width:118px} table.docs th:nth-child(6){width:78px}
+table.docs td.mt select{display:block;margin-bottom:4px}
+@media (max-width:700px){table.docs{min-width:640px}}
+table.docs td{border-bottom:1px solid var(--ivory-3)}
+table.docs td textarea{width:100%}
+table.docs td.date textarea{width:100%}
+table.docs select{width:100%;font-size:11.5px;padding:4px 3px;border-radius:4px}
+table.docs tr:hover td{background:#fffaf0}
+table.docs tr.hdr td{background:var(--ivory-3);font-weight:600}
+td.acts{white-space:nowrap;text-align:right;padding-top:6px}
+td.acts button{display:inline-block;width:22px;height:22px;margin:0 0 0 2px;padding:0;font-size:11px;line-height:1;border-width:1px}
+table.docs td textarea{min-width:0 !important}
+.legend{color:var(--muted)}
+/* previous flows */
+.hist{border:1px solid var(--line);border-radius:var(--r);background:#fff}
+.hist .item{border-bottom:1px solid var(--ivory-3)}
+.hist .item:hover{background:#fffaf0}
+.hist .item.current{background:var(--ivory-2);box-shadow:inset 4px 0 0 var(--red)}
+.hist .item .t{color:var(--ink)} .hist .item .t:hover{color:var(--red)}
+.hist .item .b button{padding:5px 10px;font-size:11.5px}
+.hist .item a{color:var(--red);font-weight:600}
+.pill{background:var(--ivory-3);color:var(--red)}
+.block h2.bar .pill{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;font-weight:700}
+/* the flow page */
+.paper{background:#fff}
+.paper h3{color:#000}
+.para .txt:focus{box-shadow:0 0 0 2px #ecd2cb}
+.para .ctl{background:var(--ivory);border:1.5px solid var(--red);border-radius:var(--r);box-shadow:0 4px 14px #7a1f1f22;padding:4px 6px;gap:5px}
+.para .ctl button{padding:3px 7px;font-size:11px}
+.para .ctl label{color:var(--red);font-weight:600}
+.empty{color:var(--muted)}
+/* pop-up boxes */
+.modal{background:#2a1a1766}
+.modal .box{background:var(--ivory);border:2px solid var(--red);border-radius:calc(var(--r) + 2px);box-shadow:var(--frame),0 18px 40px #0004;padding:0;overflow:hidden}
+.modal h4{margin:0;padding:12px 18px;background:var(--red);color:var(--ivory);font-size:15px;letter-spacing:.04em;text-transform:uppercase}
+.modal #mBody{padding:14px 18px 0;color:var(--ink)}
+.modal .box > .row{padding:0 18px 16px}
 </style>
 </head>
 <body>
@@ -206,7 +279,7 @@ a{color:var(--red)}
       <div class="body">
         <div class="tablewrap">
           <table class="docs">
-            <thead><tr><th>#</th><th>Date</th><th>Document</th><th>Survey No. &amp; Extent</th><th>Mark</th><th>Type</th><th></th></tr></thead>
+            <thead><tr><th>#</th><th>Date</th><th>Document</th><th>Survey No. &amp; Extent</th><th>Mark / Type</th><th></th></tr></thead>
             <tbody id="rows"></tbody>
           </table>
         </div>
@@ -1702,11 +1775,11 @@ function setStatus(id, msg, cls){ const el=$(id); el.textContent = msg||""; el.c
 
 function renderRows(){
   const tb = $("rows");
-  if(!state.rows.length){ tb.innerHTML = `<tr><td colspan="7" class="hint" style="padding:16px;text-align:center">No documents yet. Upload the queries sheet or add them by hand.</td></tr>`; return; }
+  if(!state.rows.length){ tb.innerHTML = `<tr><td colspan="6" class="hint" style="padding:16px;text-align:center">No documents yet. Upload the queries sheet or add them by hand.</td></tr>`; return; }
   tb.innerHTML = state.rows.map((r,i) => r.kind === "header" ? `
     <tr class="hdr" data-id="${r.id}">
       <td class="idx">${i+1}</td>
-      <td colspan="5"><textarea data-f="text" rows="1" placeholder="Header, e.g. S.No.435/2 or Common Documents" style="width:100%;font-weight:700">${esc(r.text||"")}</textarea></td>
+      <td colspan="4"><textarea data-f="text" rows="1" placeholder="Header, e.g. S.No.435/2 or Common Documents" style="width:100%;font-weight:700">${esc(r.text||"")}</textarea></td>
       <td class="acts"><button data-a="up" title="Move up">↑</button><button data-a="down" title="Move down">↓</button><button data-a="del" title="Remove">✕</button></td>
     </tr>` : `
     <tr class="${r.mark ? "m-"+r.mark : ""}" data-id="${r.id}">
@@ -1714,8 +1787,8 @@ function renderRows(){
       <td class="date"><textarea data-f="date" rows="1">${esc(r.date)}</textarea></td>
       <td><textarea data-f="desc" rows="2" style="min-width:260px">${esc(r.desc)}</textarea>${r.type === "death" ? `<textarea data-f="heirs" rows="1" placeholder="Legal heirs, e.g. Mr.A, Mr.B and Mrs.C" style="min-width:260px;border-color:var(--line);margin-top:3px">${esc(r.heirs || nameList(heirNames(r, partiesOf(r.desc).Y)))}</textarea>` : ""}${r.type === "declaration" ? `<textarea data-f="reason" rows="1" placeholder="Reason for the declaration (next column)" style="min-width:260px;border-color:var(--line);margin-top:3px">${esc(r.reason||"")}</textarea>` : ""}</td>
       <td><textarea data-f="survey" rows="2" style="min-width:170px">${esc(r.survey)}</textarea></td>
-      <td><select data-f="mark">${Object.entries(MARKS).map(([k,v])=>`<option value="${k}"${r.mark===k?" selected":""}>${v}</option>`).join("")}</select></td>
-      <td><select data-f="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${r.type===k?" selected":""}>${v}</option>`).join("")}</select></td>
+      <td class="mt"><select data-f="mark" title="Mark">${Object.entries(MARKS).map(([k,v])=>`<option value="${k}"${r.mark===k?" selected":""}>${v}</option>`).join("")}</select>
+      <select data-f="type" title="Document type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${r.type===k?" selected":""}>${v}</option>`).join("")}</select></td>
       <td class="acts"><button data-a="up" title="Move up">↑</button><button data-a="down" title="Move down">↓</button><button data-a="del" title="Remove">✕</button></td>
     </tr>`).join("");
 }
