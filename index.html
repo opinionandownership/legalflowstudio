@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Legal Opinion – Flow of Title Studio</title>
+<title>Flow of Title Studio – Opinion &amp; Ownership</title>
+<link rel="icon" type="image/png" href="favicon.png">
 <script>/* JSZip 3.10.1 (MIT) – built in so uploads never depend on a download */
 /*!
 
@@ -21,21 +22,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 </script>
 <style>
 :root{
-  --bg:#f4f1ea; --panel:#ffffff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ddd2;
-  --accent:#7a2e1d; --accent-2:#a8452f; --soft:#faf7f1; --ok:#2f6b3a; --warn:#9a6b00;
+  /* deep red (the logo's) and ivory */
+  --red:#7a1f1f; --red-2:#962a2a; --red-soft:#f3e3df; --ivory:#fffdf4; --ivory-2:#f8f2e2; --ivory-3:#efe6cf;
+  --bg:var(--ivory-2); --panel:var(--ivory); --ink:#2a1a17; --muted:#7a6a60; --line:#e3d7bd;
+  --accent:var(--red); --accent-2:var(--red-2); --soft:var(--ivory-2); --ok:#2f6b3a; --warn:#9a6b00;
 }
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{padding:18px 24px 12px;border-bottom:1px solid var(--line);background:#fbf9f4;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}
-header h1{margin:0;font:600 20px/1.2 "Bookman Old Style","Bookman","URW Bookman",Georgia,serif;color:var(--accent)}
-header p{margin:2px 0 0;color:var(--muted);font-size:13px}
-.matter{display:flex;gap:8px;align-items:center}
-.matter input{width:260px}
-.matter #genBy{width:170px}
-.matter #genBy:placeholder-shown{border-color:#d9a441;background:#fffaf0}
-.matter{flex-wrap:wrap;justify-content:flex-end}
-main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;padding:18px 24px 40px}
-@media (max-width:1100px){main{grid-template-columns:1fr}}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
 .card h2{margin:0 0 10px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:8px}
 .card h2 .n{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--accent);color:#fff;font-size:11px;letter-spacing:0}
@@ -48,15 +41,11 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 button.primary:hover{background:var(--accent-2)}
 button:disabled{opacity:.5;cursor:not-allowed}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.drop{border:1.5px dashed #cdbfa9;border-radius:8px;padding:18px;text-align:center;background:var(--soft);cursor:pointer}
-.drop.over{background:#f3e7dc;border-color:var(--accent-2)}
-.drop strong{color:var(--accent)}
 .hint{color:var(--muted);font-size:12px}
 .status{font-size:12.5px;margin-top:8px;min-height:18px}
 .status.ok{color:var(--ok)} .status.warn{color:var(--warn)} .status.err{color:#a0281b}
 .opts{display:flex;flex-wrap:wrap;gap:16px;margin-top:10px;font-size:13px}
 .opts label{display:flex;gap:6px;align-items:center;cursor:pointer}
-#addr{width:100%}
 .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
 table.docs{border-collapse:collapse;width:100%;min-width:760px;font-size:13px}
 table.docs th{background:#f7f3ec;text-align:left;font-weight:600;font-size:12px;color:var(--muted);padding:7px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -79,9 +68,6 @@ table.docs select{font-size:12px;padding:3px 4px}
 .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);margin-top:8px}
 .sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px;border:1px solid #0001}
 .drafting{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
-.right{position:sticky;top:12px;align-self:start}
-@media (max-width:1100px){.right{position:static}}
-.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px}
 .paper{background:#fff;border:1px solid var(--line);border-radius:4px;box-shadow:0 1px 3px #0000000d,0 8px 24px #0000000a;padding:42px 46px;min-height:520px;max-height:calc(100vh - 150px);overflow:auto;font-family:"Bookman Old Style","Bookman","URW Bookman L","URW Bookman",Georgia,serif;font-size:13.5px;line-height:1.5}
 @media (max-width:1100px){.paper{max-height:none}}
 .paper h3{font-size:19px;font-weight:700;text-align:center;margin:0 0 18px}
@@ -118,81 +104,143 @@ dialog{border:1px solid var(--line);border-radius:10px;padding:0;max-width:560px
 .modal.show{display:grid}
 .modal .box{background:#fff;border-radius:10px;max-width:520px;width:92vw;padding:18px 20px}
 .modal h4{margin:0 0 8px}
+
+/* ---------- layout: brand, top bar, left column (upload, property & bank, documents, previous flows), flow on the right ---------- */
+body{background:var(--bg)}
+header.brand{display:flex;align-items:center;gap:18px;padding:14px 28px 10px;background:var(--ivory);border-bottom:3px double var(--red)}
+header.brand .logo{height:84px;width:auto;display:block}
+header.brand h1{margin:0;font:700 24px/1.15 "Bookman Old Style","Bookman","URW Bookman",Georgia,serif;color:var(--red);letter-spacing:.01em}
+header.brand p{margin:3px 0 0;color:var(--muted);font-size:13px}
+.topbar{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;padding:14px 28px;background:var(--ivory-2)}
+.tb-left,.tb-right{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.tb-btn,.tb-box{height:42px;min-width:190px;border:2px solid var(--red);border-radius:4px;box-shadow:0 0 0 2px var(--ivory),0 0 0 3px var(--red);
+  font:600 14px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:.06em;text-transform:uppercase;padding:0 16px}
+.tb-btn{background:var(--red);color:var(--ivory);cursor:pointer}
+.tb-btn:hover{background:var(--red-2);border-color:var(--red-2)}
+.tb-btn.tb-main{min-width:210px;font-size:15px}
+input.tb-box{background:var(--ivory);color:var(--ink);text-transform:none;letter-spacing:0;font-weight:500}
+input.tb-box::placeholder{color:var(--red);text-transform:uppercase;letter-spacing:.06em;font-weight:600;opacity:.85}
+input.tb-box:placeholder-shown{background:#fff6e6}
+.tb-disp{display:flex;align-items:center;justify-content:center;gap:10px;background:var(--ivory);color:var(--red)}
+.tb-disp .lbl{font-size:12px;opacity:.85}
+.tb-disp #refNo{letter-spacing:.02em;text-transform:none;font-weight:700;color:var(--ink)}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;padding:6px 28px 40px}
+@media (max-width:1100px){main{grid-template-columns:1fr}}
+.left{display:flex;flex-direction:column;gap:16px;min-width:0}
+.upload .drop{display:block;cursor:pointer;text-align:center;padding:16px 18px;background:linear-gradient(90deg,var(--ivory-3),var(--ivory) 55%,var(--red-soft));border-right:8px solid var(--red);border-radius:2px}
+.upload .drop:hover,.upload .drop.over{background:linear-gradient(90deg,var(--red-soft),var(--ivory) 55%,var(--red-soft))}
+.upload .drop-t{display:block;font:600 26px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:var(--ink)}
+.upload .drop .hint{display:block;margin-top:4px}
+.block{background:var(--panel);border:3px solid var(--red);border-radius:8px;box-shadow:0 0 0 2px var(--ivory-2),0 0 0 4px var(--red);overflow:hidden}
+.block h2.bar{margin:0;padding:14px 18px;background:var(--red);color:var(--ivory);text-align:center;font:600 20px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:.05em;text-transform:uppercase;display:flex;gap:10px;align-items:center;justify-content:center}
+.block h2.bar.light{background:var(--ivory);color:var(--ink);border-bottom:2px solid var(--red)}
+.block h2.bar .pill{background:var(--ivory);color:var(--red);font-size:12px;letter-spacing:0;text-transform:none}
+.block .body{padding:14px 16px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.grid2 .wide{grid-column:1 / -1}
+.fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.fld input{width:100%;text-transform:none;letter-spacing:0;font-size:14px}
+input[type=text],textarea,select{background:#fff}
+.hist{max-height:300px;background:#fff}
+.hist .item.current{background:var(--red-soft)}
+.hist-tools a{white-space:nowrap;font-size:13px;color:var(--red);font-weight:600}
+.right{position:sticky;top:12px;align-self:start;min-width:0}
+@media (max-width:1100px){.right{position:static}}
+.paper-frame{border:3px solid var(--red);box-shadow:0 0 0 2px var(--ivory-2),0 0 0 4px var(--red);background:#fff}
+.paper{border:0;border-radius:0;box-shadow:none;min-height:calc(100vh - 250px);max-height:calc(100vh - 120px)}
+@media (max-width:1100px){.paper{min-height:420px}}
+@media (max-width:700px){header.brand{padding:10px 14px}header.brand .logo{height:60px}header.brand h1{font-size:19px}.topbar,main{padding-left:14px;padding-right:14px}.tb-btn,.tb-box{min-width:0;flex:1 1 150px}.grid2{grid-template-columns:1fr}.upload .drop-t{font-size:20px}.block h2.bar{font-size:16px}}
+table.docs th{background:var(--ivory-2)}
+table.docs tr.hdr td{background:var(--ivory-3)}
+button.primary{background:var(--red);border-color:var(--red)}
+a{color:var(--red)}
 </style>
 </head>
 <body>
-<header>
-  <div>
+<header class="brand">
+  <img src="logo.png" alt="Opinion &amp; Ownership – Advocates and Solicitors" class="logo">
+  <div class="brand-t">
     <h1>Flow of Title Studio</h1>
-    <p>Legal Opinion · drafts the Flow of Title in your format: Bookman Old Style, 1.5 spacing, no indents, highlights carried over</p>
-  </div>
-  <div class="matter">
-    <input type="text" id="matter" placeholder="Matter / borrower name (used for the file name)">
-    <input type="text" id="genBy" placeholder="Flow generated by" title="Your name – recorded with every flow you generate">
-    <span id="refNo" class="pill" title="Reference number of this flow" style="display:none;letter-spacing:0;text-transform:none;white-space:nowrap"></span>
-    <button id="newMatter" title="Clear everything and start a new matter">New matter</button>
+    <p>Drafts the Flow of Title in your format · Bookman Old Style · 1.5 spacing · highlights carried over</p>
   </div>
 </header>
 
-<main>
-  <section>
-    <div class="card" id="histCard">
-      <h2>Previous flows <span class="pill" id="histCount" style="letter-spacing:0;text-transform:none"></span></h2>
-      <div class="hist-tools">
-        <input type="text" id="histSearch" placeholder="Search by Ref. No., customer, owner, branch, product, village, survey or document no.">
-        <a id="sheetLink" href="#" target="_blank" rel="noopener" style="display:none;white-space:nowrap;font-size:13px">Open the index spreadsheet</a>
-      </div>
-      <div class="hist" id="hist"><div class="none">Loading…</div></div>
-      <div class="hint" id="histNote" style="margin-top:6px"></div>
-    </div>
+<nav class="topbar">
+  <div class="tb-left">
+    <button id="newMatter" class="tb-btn" title="Clear everything and start a new matter">New Matter</button>
+    <input type="text" id="genBy" class="tb-box" placeholder="Flow generated by" title="Your name – recorded with every flow you generate">
+    <div class="tb-box tb-disp" title="Dispatch number – given automatically when the flow is first saved"><span class="lbl">Dispatch No.</span><span id="refNo">—</span></div>
+  </div>
+  <div class="tb-right">
+    <button id="copy" class="tb-btn">Copy Flow of Title</button>
+    <button id="dl" class="tb-btn tb-main">Download</button>
+  </div>
+</nav>
 
-    <div class="card">
-      <h2><span class="n">1</span> Queries sheet</h2>
-      <label class="drop" id="drop" for="file" style="display:block">
-        <div><strong>Drop the uploaded queries .docx here</strong> or click to choose</div>
-        <div class="hint">The list of documents table, its highlights and red text are read from the file. Red text is left out automatically.</div>
+<main>
+  <section class="left">
+    <div class="upload">
+      <label class="drop" id="drop" for="file">
+        <span class="drop-t">Upload the Query Sheet</span>
+        <span class="hint">Drop the queries .docx here or click to choose · the flow is drafted as soon as it is uploaded</span>
       </label>
       <input type="file" id="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
       <div class="status" id="fileStatus"></div>
-      <div class="hint" style="margin-top:8px">The flow is drafted automatically as soon as a file is uploaded.</div>
     </div>
 
-    <div class="card">
-      <h2><span class="n">2</span> Property location</h2>
-      <input type="text" id="addr" placeholder="e.g. Kolathur Village, Purasawalkam Taluk, Chennai District">
-      <div class="hint" style="margin-top:6px">Only the village, taluk and district are kept. A pasted full address with flat or street details is trimmed automatically when you leave the field.</div>
-    </div>
-
-    <div class="card">
-      <h2><span class="n">3</span> List of documents</h2>
-      <div class="tablewrap">
-        <table class="docs">
-          <thead><tr><th>#</th><th>Date</th><th>Document</th><th>Survey No. &amp; Extent</th><th>Mark</th><th>Type</th><th></th></tr></thead>
-          <tbody id="rows"></tbody>
-        </table>
+    <div class="block">
+      <h2 class="bar">Property Location &amp; Name of Bank</h2>
+      <div class="body grid2">
+        <label class="fld wide"><span>Property location</span>
+          <input type="text" id="addr" placeholder="e.g. Kolathur Village, Purasawalkam Taluk, Chennai District"></label>
+        <label class="fld"><span>Name of bank</span>
+          <input type="text" id="bank" placeholder="e.g. Shriram Housing Finance Limited"></label>
+        <label class="fld"><span>Customer / matter name</span>
+          <input type="text" id="matter" placeholder="Used for the file name"></label>
+        <div class="hint wide">Only the village, taluk and district are kept – a pasted full address is trimmed when you leave the field.</div>
       </div>
-      <div class="row" style="margin-top:8px;justify-content:space-between">
-        <div class="row"><button id="addRow">+ Add document</button><button id="addHdr" title="Add a survey number / section header">+ Add header</button></div>
-        <div class="legend">
-          <span><span class="sw" style="background:#ffff00"></span>Yellow: highlighted details + comment</span>
-          <span><span class="sw" style="background:#00ff00"></span>Other colours: highlighted details only</span>
-          <span><span class="sw" style="background:#ff5a4a"></span>Red: left out</span>
+    </div>
+
+    <div class="block">
+      <h2 class="bar light">List of Documents</h2>
+      <div class="body">
+        <div class="tablewrap">
+          <table class="docs">
+            <thead><tr><th>#</th><th>Date</th><th>Document</th><th>Survey No. &amp; Extent</th><th>Mark</th><th>Type</th><th></th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
         </div>
+        <div class="row" style="margin-top:8px;justify-content:space-between">
+          <div class="row"><button id="addRow">+ Add document</button><button id="addHdr" title="Add a survey number / section header">+ Add header</button></div>
+          <div class="legend">
+            <span><span class="sw" style="background:#ffff00"></span>Yellow: highlighted + comment</span>
+            <span><span class="sw" style="background:#00ff00"></span>Other colours: highlighted only</span>
+            <span><span class="sw" style="background:#ff5a4a"></span>Red: left out</span>
+          </div>
+        </div>
+        <div class="status" id="draftStatus"></div>
       </div>
-      <div class="status" id="draftStatus"></div>
+    </div>
+
+    <div class="block" id="histCard">
+      <h2 class="bar">Previous Flows <span class="pill" id="histCount"></span></h2>
+      <div class="body">
+        <div class="hist-tools">
+          <input type="text" id="histSearch" placeholder="Search by Dispatch No., customer, bank, owner, branch, village, survey or document no.">
+          <a id="sheetLink" href="#" target="_blank" rel="noopener" style="display:none">Open the index spreadsheet</a>
+        </div>
+        <div class="hist" id="hist"><div class="none">Loading…</div></div>
+        <div class="hint" id="histNote" style="margin-top:6px"></div>
+      </div>
     </div>
   </section>
 
   <section class="right">
-    <div class="toolbar">
-      <div class="row">
-        <button class="primary" id="dl">Download Word (.docx)</button>
-        <button id="copy">Copy for Word</button>
-      </div>
-      <span class="hint">Click any paragraph to edit it. Hover for the comment and highlight controls.</span>
+    <div class="paper-frame">
+      <div class="paper" id="paper"></div>
     </div>
-    <div class="hint" id="layoutNote" style="margin:-4px 0 10px"></div>
-    <div class="paper" id="paper"></div>
+    <div class="hint" style="margin-top:8px">Click any paragraph to edit it. Hover for the comment and highlight controls.</div>
+    <div class="hint" id="layoutNote"></div>
     <div class="status" id="outStatus"></div>
   </section>
 </main>
@@ -310,7 +358,8 @@ async function refreshShared(quiet){
 function genByName(){ try{ return localStorage.getItem("lfs.genBy") || ""; }catch(e){ return ""; } }
 function showRef(){
   const el = $("refNo"); if(!el) return;
-  el.textContent = state.ref ? "Ref. No. " + state.ref : ""; el.style.display = state.ref ? "" : "none";
+  el.textContent = state.ref || "—";
+  el.title = state.ref ? "" : "Given automatically when the flow is first saved to the shared folder";
 }
 function showSheetLink(){
   const a = $("sheetLink"); if(!a) return;
@@ -830,11 +879,12 @@ const INFO_LABELS = [
   ["owner",    String.raw`(?:property\s*)?owner(?:'?s)?\s*name|name\s+of\s+the\s+(?:property\s+)?owners?|property\s*owners?`],
   ["branch",   String.raw`branch(?:\s*name)?`],
   ["product",  String.raw`product(?:\s*(?:name|type))?|loan\s*type`],
+  ["bank",     String.raw`name\s+of\s+(?:the\s+)?(?:bank|lender|financier|institution)|(?:bank|lender|financier)(?:'?s)?(?:\s*name)?`],
   ["typedBy",  String.raw`quer(?:y|ies)\s*typed\s*by|typed\s*by`],
   ["date",     String.raw`date`]
 ];
 function sheetDetails(doc){
-  const info = { customer:"", date:"", owner:"", branch:"", product:"", typedBy:"" };
+  const info = { customer:"", date:"", owner:"", branch:"", product:"", typedBy:"", bank:"" };
   const body = doc.getElementsByTagNameNS(W,"body")[0];
   if(!body) return info;
   // text with tabs and line breaks kept ("Mr.Jaganathan<tab>Date: …" must not run together)
@@ -1888,6 +1938,7 @@ async function handleFile(file){
 function syncInputs(){
   $("matter").value = state.matter || "";
   $("genBy").value = state.genBy || "";
+  $("bank").value = (state.info && state.info.bank) || "";
   showRef();
   $("addr").value = state.address || "";
   $("layoutNote").innerHTML = srcBuf
@@ -1903,6 +1954,7 @@ function bind(){
   drop.addEventListener("drop", e => { const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; handleFile(f); });
 
   $("matter").addEventListener("input", e => { state.matter = e.target.value; saveSoon(); });
+  $("bank").addEventListener("input", e => { state.info = Object.assign({}, state.info, { bank: e.target.value }); saveSoon(); });
   $("genBy").addEventListener("input", e => { state.genBy = e.target.value.trim(); try{ localStorage.setItem("lfs.genBy", state.genBy); }catch(err){} saveSoon(); });
   $("addr").addEventListener("input", e => { state.address = e.target.value; saveSoon(); });
   $("addr").addEventListener("blur", e => { const s = simplifyAddress(e.target.value); if(s !== e.target.value){ e.target.value = s; state.address = s; save(); } syncFlow(); });
