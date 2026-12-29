@@ -556,12 +556,28 @@ const COPY_RE = /^(original|copy|photo ?copy|xerox|certified copy|true copy|atte
 // "S.No.50/1 – 35.5 Cents" → "S.No.50/1 measuring with an extent of 35.5 Cents"
 // (only a dash with a space around it, or an en/em dash, is replaced, so survey numbers like 12-3 stay as they are)
 // an area: "35.5 Cents", "1200 Sq.ft.", "1 Acre 59 Cents", "Acre 1.05 Cents", "0.44 Hectare", "2 Grounds" …
-const AREA_AHEAD = String.raw`(?=(?:(?:Acres?|Ac\.?|Hec(?:tares?)?\.?)\s*)?\d[\d.,½¼¾\/]*(?:\s?[½¼¾])?\s*(?:Sq\.?\s?(?:ft|feet|Mtrs?|Meters?|Metres?|Yds?|Yards?)|Cents?|Acres?|Ac\b|Hectares?|Hec\b|Ares?|Grounds?|Guntas?|Kuzhi)\b)`;
+const AREA_AHEAD = String.raw`(?=(?:(?:Acres?|Ac\.?|Hec(?:tares?)?\.?)\s*)?\d[\d.,½¼¾\/]*(?:\s?[½¼¾])?\s*(?:Sq\.?\s?(?:ft|feet|Mtrs?|Meters?|Metres?|Yds?|Yards?)|Cents?|Acres?|Ac\b|Hectares?|Hect?\b|Ares?|Grounds?|Guntas?|Kuzhi)\b|(?:Acres?|Ac\.|Hec(?:tares?|t)?\.?)\s*\d+(?:\.\d+)+|\d+\s*\/\s*\d+\s*(?:st|nd|rd|th)?\s+(?:undivided\s+)?share\b|(?:UDS|undivided\s+share)\b)`;
 const DASH = String.raw`(?:\s*[–—]\s*|\s+-\s*|\s*-\s+)`;
 // "S.No.50/1 – 35.5 Cents" → "S.No.50/1 measuring with an extent of 35.5 Cents"; "– Plot No.15" → "bearing Plot No.15";
 // any other dash stays exactly as written
+// "Comprised in S.No.45/2A measuring with an extent of 1200 Sq.ft."; a plot written before its survey number reads as in the format:
+// "bearing Plot No.162, measuring with an extent of 1800 Sq.Ft., Comprised in S.Nos.381/2B1 & 381/2C"
+function compOf(sv){
+  if(!sv) return "";
+  const f = formatSurvey(sv);
+  const m = f.match(new RegExp(String.raw`^(Plot\s*No\.?\s*[\w\/\-]+(?:\s*(?:&|and|,)\s*[\w\/\-]+)*)\s*,?\s*(measuring\s+with\s+an\s+extent\s+of\s+.+?)?\s*,?\s*(?:[-–—]\s*|,\s*|\s+)(?:comprised\s+in\s+)?(` + SV_LABEL + String.raw`\s*.+)$`, "i"));
+  if(m) return `bearing ${m[1]}${m[2] ? `, ${m[2].replace(/[\s,]+$/, "")},` : ","} Comprised in ${m[3].trim()}`;
+  return `Comprised in ${f}`;
+}
 function formatSurvey(s){
-  return String(s||"")
+  s = String(s||"")
+    .replace(/\b((?:Old\s+|New\s+)?(?:(?:R|T)\.?\s?)?(?:S\.?\s?F\.?\s?|S\.?\s?|Survey\s+|Sy\.?\s?)Nos?)\.?\s*:\s*/gi, "$1.")       // "S.No: 45/2A" → "S.No.45/2A"
+    .replace(/[\s,;]*\bextent\s*[:\-–]\s*/gi, " measuring with an extent of ")                                  // "Extent: 2400 Sq.ft."
+    .replace(/\b(?:ad)?measuring(?:\s+(?:an\s+)?extent(?:\s+of)?)?(?!\s+with\s+an\s+extent)\s+(?=\d|Ac\b|Ac\.|Acres?\b|Hec)/gi, "measuring with an extent of ");   // "measuring 2400 Sq.ft."
+  // a survey number written without its label ("12/3 – 2400 Sq.ft.") gets "S.No."
+  if(!/\b(?:S\.?\s?F?\.?\s?Nos?|Survey\s+Nos?|Sy\.?\s?Nos?|Plot|Flat|Door|House|Block|Ward)\b/i.test(s) && /^\s*\d+[A-Za-z]?\d*(?:\s*\/\s*[\dA-Za-z]+)+/.test(s) && !new RegExp("^\\s*" + AREA_AHEAD.slice(3, -1), "i").test(s))
+    s = s.replace(/^\s*/, "S.No.");
+  return s
     .replace(new RegExp(DASH + String.raw`(?=Plot\s*No)`, "gi"), " bearing ")
     .replace(new RegExp(DASH + AREA_AHEAD, "gi"), " measuring with an extent of ")
     .replace(/\s{2,}/g," ").trim();
@@ -587,8 +603,8 @@ function dropCombinedModt(d){
   const rest = d.replace(new RegExp(MODT_RE.source, "gi"), " ");
   if(!OTHER_DOC_RE.test(rest) || /^\s*(?:discharge|receipt)\b/i.test(d)) return d;         // an MODT on its own (or its discharge) stays
   return d
-    .replace(/\s*(?:,|&|\+|\band\b|\balong\s+with\b|\bwith\b)\s*(?:the\s+)?(?:modt|mod|memorandum\s+of\s+deposit(?:\s+of\s+title\s+deeds?)?|mortgage(?:\s+deed)?)\b(?:\s*(?:deed|doc(?:ument)?\.?\s*no\.?\s*\d+\s*\/\s*\d{4}))*/gi, "")
-    .replace(/^\s*(?:modt|mod|memorandum\s+of\s+deposit(?:\s+of\s+title\s+deeds?)?|mortgage(?:\s+deed)?)\b\s*(?:,|&|\+|\band\b)\s*/i, "")
+    .replace(/\s*(?:,|&|\+|\/|\band\b|\balong\s+with\b|\btogether\s+with\b|\bwith\b)\s*(?:the\s+)?(?:modt|mod|memorandum\s+of\s+deposit(?:\s+of\s+title\s+deeds?)?|mortgage(?:\s+deed)?)\b(?:\s*(?:deed|doc(?:ument)?\.?\s*no\.?\s*\d+\s*\/\s*\d{4}))*/gi, "")
+    .replace(/^\s*(?:modt|mod|memorandum\s+of\s+deposit(?:\s+of\s+title\s+deeds?)?|mortgage(?:\s+deed)?)\b(?:\s*(?:deed|doc(?:ument)?\.?\s*no\.?\s*\d+\s*\/\s*\d{4}))*\s*(?:,|&|\+|\/|\band\b|\balong\s+with\b|\bwith\b|\btogether\s+with\b)\s*(?:the\s+)?/i, "")
     .replace(/\s{2,}/g," ").trim();
 }
 function detectType(d){
@@ -618,7 +634,12 @@ function detectType(d){
   if(/\bwill\b/.test(s)) return "will";
   if(/death|legal\s*heir|heirship|\bl\.?\s?h\.?\s?c\b|succession\s+certificate|family\s+member(?:ship)?\s+certificate|surviving\s+members?\s+certificate/.test(s)) return "death";
   if(/discharge|receipt deed|\breceipt\b/.test(s) && !/tax|eb\b|electricity/.test(s)) return "discharge";
-  if(/\bmodt\b|\bmod\b|mortgage|memorandum of deposit/.test(s)) return "mortgage";
+  if(/\bmodt\b|\bmod\b|mortgage|memorandum of deposit/.test(s)){
+    // an MOD written together with another document (e.g. "Sale Agreement with MOD") is drafted as that other document, not in the MODT wording
+    const rest = s.replace(new RegExp(MODT_RE.source, "gi"), " ");
+    if(OTHER_DOC_RE.test(rest) && !/discharge|receipt/.test(s)){ const t = detectType(rest); if(t !== "mortgage" && t !== "generic") return t; }
+    return "mortgage";
+  }
   if(/encumbrance|\bec\b/.test(s)) return "ec";
   if(/property tax|\btax\b/.test(s)) return "tax";
   if(/sale agreement|agreement for sale|agreement of sale/.test(s)) return "agreement";
@@ -842,6 +863,20 @@ function partiesOf(d){
   d = D0.replace(new RegExp(String.raw`\s*,?\s*(?:in\s+respect\s+of\s+|comprised\s+in\s+|in\s+|for\s+|of\s+|bearing\s+)?(?:the\s+)?(?:land\s+|property\s+)?(?:comprised\s+in\s+)?` + SV_IN_DESC.source, "gi"), " ").replace(/\s*\(?\s*(?:Adj\w*\.?\s*)?Doc(?:ument)?\.?\s*No\.?\s*:?\s*\d+\s*(?:\/|of)\s*\d{4}\s*\)?/gi, " ").replace(/\s{2,}/g, " ").trim();      // "… in favour of Mr.A Doc.No.1067/2004": the number is not part of the name
   const m = d.match(/(?:executed|issued|given|granted)\s+by\s+(?:the\s+)?(.+?)\s+(?:to\s+)?(?:and\s+)?in\s+favou?r\s+of\s+(.+?)(?=\s*\(|\s+vide\b|\s+dated\b|\s+for\s+the\b|$)/i);
   if(m){ X=m[1].trim(); Y=m[2].trim(); }
+  // other ways a transfer deed names its parties: "from Mrs.A to her daughter Mrs.B", "by Mr.A to Mr.B", "executed by Mr.A favouring Mr.B",
+  // "(Mrs.A to Mr.B)", "Settlor: Mr.A, Settlee: Mrs.B" (not powers of attorney, certificates or bills)
+  const transfer = /\b(?:settlement|gift|sale|release|relinquishment|conveyance|exchange|will|mortgage|lease|rectification|partition)\b|\bdeed\b/i.test(D0) && !/appoint|power\s+of\s+attorney|\b[GS]?POA\b|\bGPA\b|certificate|patta|receipt|bill\b/i.test(D0);
+  let f = null;
+  if(!m && transfer){
+    const T = String.raw`(?:M\/s|Mr|Mrs|Ms|Miss|Master|Dr|Thiru|Tmt|Selvi|Smt|Sri|Shri)\.?`;
+    const WHO = String.raw`(?:(?:his|her|their)\s+(?:\w+\s+){0,2}?)?${T}\s*`;
+    const stopY = String.raw`(?=\s*\(|\s+vide\b|\s+dated\b|\s+for\s+the\b|\s+(?:in\s+respect|comprised|bearing|measuring|under)\b|\s*[-–;]|\s*,\s*(?:vide|dated|doc)|$)`;
+    f = d.match(new RegExp(String.raw`(?:settlor|vendor|donor|releasor|executant|transferor|assignor|testator|mortgagor)s?\s*[:\-–]\s*(.+?)\s*[,;]?\s*(?:settlee|purchaser|vendee|donee|releasee|claimant|transferee|assignee|beneficiar(?:y|ies)|legatee|mortgagee)s?\s*[:\-–]\s*(.+?)` + stopY, "i"))
+     || d.match(new RegExp(String.raw`\b(?:from|by)\s+(?:the\s+)?(${T}\s*.+?)\s+(?:to\s+(?:and\s+)?(?:in\s+favou?r\s+of\s+)?|favou?ring\s+|in\s+favou?r\s+of\s+)(${WHO}.+?)` + stopY, "i"))
+     || d.match(new RegExp(String.raw`\(\s*(${T}\s*[^()]+?)\s+to\s+(${WHO}[^()]+?)\s*\)`, "i"));
+    if(f){ X = f[1].replace(/^(?:executed\s+by|by|from)\s+/i, "").trim(); Y = f[2].trim(); }
+  }
+  if(m || f){}
   else{
     const e = d.match(/(?:entered\s+(?:into\s+)?)?between\s+(.+?)\s+(?:and|along with|with)\s+(.+?)(?=\s*\(|$)/i);
     if(e){ X=e[1].trim(); Y=e[2].trim(); }
@@ -912,13 +947,15 @@ function heirNames(r, deceased){
     const d = String(r.desc||"");
     const kw = /\b(?:legal\s*heirs?(?:hip)?|L\.?\s?R\.?s?|heirs|survived\s+by|leaving\s+behind|viz\.?,?|namely)\b/gi; let k;
     while((k = kw.exec(d))){ if(!/^\s*(?:certificate|cert\b)/i.test(d.slice(k.index + k[0].length))){ src = d.slice(k.index + k[0].length); break; } }
+    // a legal heir certificate that simply lists the heirs: "… issued by Tahsildar (1) Mr.A (Son) 2) Mr.B (Son) …"
+    if(!src && LH_CERT_RE.test(d)) src = d.replace(/^.*?\b(?:certificate|L\.?\s?H\.?\s?C\.?)\b/i, "").replace(/\b(?:of|for|in\s+the\s+name\s+of)\s+(?:the\s+)?(?:late\.?\s+)?(?:(?:Mr|Mrs|Ms|Miss|Dr|Thiru|Tmt|Selvi|Smt)\.\s?)?[A-Z][\w.]*(?:\s+[A-Z][\w.]*)*/, "");
   }
   if(!src) return [];
   const seen = new Set(), out = [];
   const re = new RegExp(PERSON_RE.source, "g"); let m;
   while((m = re.exec(src))){
     const name = m[0].trim(), key = name.replace(/\s+/g,"").toLowerCase();
-    if(key === dead || seen.has(key)) continue;
+    if(key === dead || samePerson(name, deceased) || seen.has(key)) continue;
     seen.add(key);
     // relationship written beside the name: "Mr.A (Son)", "Mrs.B – 2nd Wife", "Mrs.C - Daughter"
     const after = src.slice(m.index + m[0].length);
@@ -931,9 +968,11 @@ function heirNames(r, deceased){
 function nameList(a){ return a.length <= 1 ? (a[0] || "") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
 // partition details: the parties, the schedules the properties were divided into, the schedule allotted and to whom.
 // "Allotted to …" written in the survey column is taken out of the survey details so the allotment is stated once.
+// "Doc.No.100/1960" (with or without brackets) is the registration number, never part of a name
+function noDocNo(d){ return String(d || "").replace(/\s*\(?\s*(?:Adj\w*\.?\s*)?Doc(?:ument)?\.?\s*No\.?\s*:?\s*\d+\s*(?:\/|of)\s*\d{4}\s*\)?/gi, " ").replace(/\s{2,}/g, " ").trim(); }
 function partitionInfo(r){
-  const d = String(r.desc || "").replace(/\s+/g, " "), sv = String(surveyOf(r) || "");
-  const parties = ((d.match(/(?:between|among(?:st)?|executed\s+by|entered\s+(?:into\s+)?by)\s+(.+?)(?=\s*\(|\s+[-–—]\s+|\s*,?\s*(?:the\s+)?properties\s+(?:were\s+)?divided|\s*,?\s*[A-H]\s*[-–]?\s*schedule|\s+allotted\b|\s+to\s+(?:and\s+)?in\s+favou?r|\s+in\s+favou?r|\s+vide\b|\s+dated\b|$)/i) || [])[1] || "").trim();
+  const d = noDocNo(String(r.desc || "").replace(/\s+/g, " ")), sv = String(surveyOf(r) || "");
+  const parties = ((d.match(/(?:between|among(?:st)?|executed\s+by|entered\s+(?:into\s+)?by)\s+(.+?)(?=\s*\(|\s+[-–—]\s+|\s*,?\s*(?:the\s+)?properties\s+(?:were\s+)?divided|\s*,?\s*["“”'‘’]?[A-H]["“”'‘’]?\s*[-–]?\s*schedule|\s+allotted\b|\s+to\s+(?:and\s+)?in\s+favou?r|\s+in\s+favou?r|\s+vide\b|\s+dated\b|$)/i) || [])[1] || "").trim();
   const divided = ((d + " " + sv).match(/divided\s+into\s+(.+?)\s+schedules?\b/i) || [])[1] || "";
   const both = d + " ; " + sv;
   const al = both.match(/["“”']?\b([A-H])\b["“”']?\s*[-–]?\s*schedule\b(?:\s+property)?\s*(?:was\s+|is\s+)?allotted\s+to\s+(.+?)(?=\s*\(|\s*[,;]|\s+vide\b|\s+dated\b|$)/i)
@@ -959,7 +998,7 @@ function templatePara(r, isFirst, addr){
   const date = ph(r.date,"date");
   const reg = p.docno ? ` and registered as ${p.docno}` : "";
   const sv = surveyOf(r);
-  const comp = sv ? `Comprised in ${formatSurvey(sv)}` : "";
+  const comp = compOf(sv);
   const prop = comp ? `the property ${comp}` : "the above said property";
   const open = `The said schedule mentioned property situated at ${ph(addr,"Village, Taluk, District")}` + (comp ? `, ${comp}` : "") + ",";
   const py = pron(p.Y), px = pron(p.X);
@@ -976,10 +1015,10 @@ function templatePara(r, isFirst, addr){
     const dated = ` vide dated ${date}${reg}`;
     const VERB = {sale:"purchased", salecon:"purchased", settlement:"settled", gift:"gifted", release:"released", partition:"allotted", will:"bequeathed"};
     const sched = (r.desc.match(/["“”']?\b([A-H])\b["“”']?\s*[-–]?\s*schedule/i) || [])[1];
-    const allottedTo = (r.desc.match(/allotted\s+to\s+(.+?)(?=\s*\(|,|\s+vide\b|\s+dated\b|$)/i) || [])[1];
+    const allottedTo = (noDocNo(r.desc).match(/allotted\s+to\s+(.+?)(?=\s*\(|,|\s+vide\b|\s+dated\b|$)/i) || [])[1];
     const share = (r.desc.match(/(\d+\s*\/\s*\d+\s*(?:st|nd|rd|th)?)\s*share/i) || [])[1];
     // all the parties of a family document ("between A, B and C", "executed by A and 3 others")
-    const allParties = (r.desc.match(/(?:between|among|executed\s+by|entered\s+(?:into\s+)?by)\s+(.+?)(?=\s*\(|\s+allotted\b|\s+to\s+(?:and\s+)?in\s+favou?r|\s+in\s+favou?r|\s+vide\b|\s+dated\b|$)/i) || [])[1] || p.X || p.Y;
+    const allParties = (noDocNo(r.desc).match(/(?:between|among|executed\s+by|entered\s+(?:into\s+)?by)\s+(.+?)(?=\s*\(|\s+allotted\b|\s+to\s+(?:and\s+)?in\s+favou?r|\s+in\s+favou?r|\s+vide\b|\s+dated\b|$)/i) || [])[1] || p.X || p.Y;
     switch(r.type){
       // sale deed: "… was originally owned and possessed by xxxxx through a Sale Deed … being purchased from xxx."
       case "sale": case "salecon":
@@ -992,7 +1031,7 @@ function templatePara(r, isFirst, addr){
         const who = pi.parties || allParties;
         const dn = (p.docno.match(/No\.(\d+) of (\d{4})/) || []);
         const to = pi.allottee || (p.Y && p.Y !== who ? p.Y : "them");
-        const open2 = `The said schedule mentioned property situated at ${ph(addr,"Village, Taluk, District")}` + (pi.svClean ? `, Comprised in ${formatSurvey(pi.svClean)}` : "") + ",";
+        const open2 = `The said schedule mentioned property situated at ${ph(addr,"Village, Taluk, District")}` + (pi.svClean ? `, ${compOf(pi.svClean)}` : "") + ",";
         return `${open2} was originally owned and possessed by ${ph(who,"name")} along with their Family members through his ancestral property and he has entered into a ${koor ? "Partition Koor Chit vide dated" : "Partition Deed dated"} ${date}${dn[1] ? ` in Document No.${dn[1]}/${dn[2]}` : ""} with his family members and the ${pi.letter ? `${pi.letter}-Schedule` : "said property"} was allotted to ${to} for the ${koor ? "above said land" : "land"}.`;
       }
       // First Release Deed: "… was originally owned and possessed by Mrs.Roobavathi through her Self Acquired property by way of Release deed vide dated 20.03.2003 and registered as Document No. 2027 of 2003 released from her family members Mrs.Mariyammal and 4 others (5/6th Share of Release Mrs.Roobavathi)."
@@ -1046,8 +1085,8 @@ function templatePara(r, isFirst, addr){
     // "The said Mr.Bhakthavachalam … has settled the land to and in favour of her daughter Mrs.Yasodhammal under a Settlement Deed vide dated … and registered as Document No.774 of 1978."
     // "The said Mrs.Kannammal and Mr.Ramamurthy had exchanged some of the lands between them and for the land, Measuring with an extent of 33 cents in S.No.227/3A2 "B" Schedule mentioned property was allotted to Mr.Ramamurthy, under a Exchange Deed dated 09.07.2003 and registered as Document No.1777 of 2003."
     case "exchange": { const sc = (r.desc.match(/["“”']?\b([A-H])\b["“”']?\s*[-–]?\s*schedule/i) || [])[1];
-      const to = (r.desc.match(/allotted\s+to\s+(.+?)(?=\s*\(|,|\s+vide\b|\s+dated\b|$)/i) || [])[1] || p.Y;
-      const who = (r.desc.match(/(?:between|executed\s+by)\s+(.+?)(?=\s*\(|\s+allotted\b|\s+to\s+(?:and\s+)?in\s+favou?r|\s+in\s+favou?r|\s+vide\b|\s+dated\b|$)/i) || [])[1] || p.X;
+      const to = (noDocNo(r.desc).match(/allotted\s+to\s+(.+?)(?=\s*\(|,|\s+vide\b|\s+dated\b|$)/i) || [])[1] || p.Y;
+      const who = (noDocNo(r.desc).match(/(?:between|executed\s+by)\s+(.+?)(?=\s*\(|\s+allotted\b|\s+to\s+(?:and\s+)?in\s+favou?r|\s+in\s+favou?r|\s+vide\b|\s+dated\b|$)/i) || [])[1] || p.X;
       return `The said ${ph(who,"name")} had exchanged some of the lands between them and for the land, ${comp ? comp + " " : ""}${sc ? `"${sc.toUpperCase()}" Schedule mentioned property` : "the said property"} was allotted to ${ph(to,"name")}, under a Exchange Deed dated ${date}${reg}.`; }
     case "possession": return `Whereas ${Y} ${py.has} obtained the Possession Certificate in ${py.his} name${p.issuer ? ` and the same was issued by ${p.issuer}` : ""} dated ${date} for the above said property${comp ? `, ${comp}` : ""}.`;
     // allotment order (later in the chain)
@@ -1093,42 +1132,43 @@ function templatePara(r, isFirst, addr){
     case "patta": return `${afterSale(r) ? "After the said purchase it appears that" : "Whereas it appears that"} mutation of Revenue records took place in the name of ${Y} and ${py.he} ${py.has} obtained the ${/online/i.test(r.desc) ? "Online " : ""}${/\bjoint\b/i.test(r.desc) ? "Joint " : ""}Patta bearing No.${ph(p.patta,"no.")} vide dated ${date}, issued by ${ph(p.issuer,"issuing authority")} in respect of ${inRespect} will proves it.`;
     // "Subsequently, on 31.08.2001, Mr.Palani, died intestate leaving behind … as his only legal heirs. Whereas the Death Certificate issued by Corporation of Chennai dated 18.12.2012 proves it. Whereas the Legal Heir Certificate issued by Tahsildar of … dated 23.08.2013 in the name of Late Mr.Palani proves it. After the death of Late Mr.Palani his legal heirs became the joint owners of the said property."
     case "death": {
-      const LH_RE = LH_CERT_RE;
-      const isDeath = /death/i.test(r.desc), isLH = LH_RE.test(r.desc);
-      // the certificate's name as written in the list ("Legal Heirship Certificate", "Succession Certificate"; "LHC" = Legal Heir Certificate)
+      // A person's death certificate and legal heir certificate are one story, told once across their paragraphs:
+      // "died intestate leaving behind <heirs> as his only legal heirs" once (death row, else legal heir row),
+      // each certificate "proves it", and "After the death of Late X his legal heirs became the joint owners" in the last one.
+      const isLH = LH_CERT_RE.test(r.desc), isDeath = isDeathCert(r);
+      const D0 = deceasedOf(r) || p.Y;
+      const grp = draftRows().filter(x => x.type === "death" && !lhFolded(x, state.rows) && samePerson(deceasedOf(x) || partiesOf(x.desc).Y, D0));
+      if(!grp.some(x => x.id === r.id)) grp.push(r);
+      const titled = grp.map(x => deceasedOf(x)).find(n => /^(?:Mr|Mrs|Ms|Miss|Dr|Thiru|Tmt|Selvi|Smt|Sri|Shri)\b/.test(n || ""));
+      const D = (/^(?:Mr|Mrs|Ms|Miss|Dr|Thiru|Tmt|Selvi|Smt|Sri|Shri)\b/.test(D0 || "") ? D0 : titled || D0 || "").replace(/^Late\s+/i, "");
+      const pd = pron(D), nm = ph(D, "name");
+      const deathRows = grp.filter(isDeathCert), lhRows = grp.filter(x => LH_CERT_RE.test(x.desc) && !isDeathCert(x));
+      const teller = deathRows[0] || lhRows[0] || r;                       // the row that says "died intestate leaving behind …"
+      const last = grp[grp.length - 1];
+      const dod = (grp.map(x => x.desc).join(" ").match(/(?:died|death|expired|DOD'?S?)\D{0,20}?(\d{1,2}[.\/-]\d{1,2}[.\/-]\d{4})/i) || [])[1];
+      const by = p.issuer ? ` issued by ${p.issuer.replace(/\s+(?:for|in\s+the\s+name\s+of)\s+.*$/i, "")}` : "";
+      let heirs = heirNames(r, D);
+      // the names may be written on any row about this person, including a legal heir certificate highlighted as not produced
+      if(!heirs.length) draftRows().filter(x => x.type === "death" && samePerson(deceasedOf(x) || partiesOf(x.desc).Y, D0)).some(x => (heirs = heirNames(x, D)).length);
+      const leaving = heirs.length ? `leaving behind ${nameList(heirs)} as ${pd.his} only legal heirs` : `leaving behind ${pd.his} legal heirs`;
       const lhName = ((r.desc.match(/(legal\s*heir(?:ship)?\s+certificate|succession\s+certificate|family\s+member(?:ship)?\s+certificate|surviving\s+members?\s+certificate)/i) || [])[1] || "Legal Heir Certificate")
         .replace(/\s+/g," ").replace(/\b\w/g, c => c.toUpperCase());
-      // only the other death / legal heir rows of the SAME person
-      const keyOf = v => String(v||"").replace(/^Late\s+/i,"").replace(/\s+/g,"").toLowerCase();
-      const others = draftRows().filter(x => x.id !== r.id && x.type === "death" && keyOf(partiesOf(x.desc).Y) === keyOf(p.Y));
-      const lhRowLater = isDeath && !isLH && others.some(x => LH_RE.test(x.desc) && x.mark !== "yellow");   // the legal heir row closes the chain
-      const deathRowBefore = isLH && !isDeath && others.some(x => /death/i.test(x.desc));       // the death row already said "died intestate"
-      const dod = (r.desc.match(/(?:died|death|DOD'?S?)\D{0,20}?(\d{1,2}[.\/-]\d{1,2}[.\/-]\d{4})/i) || [])[1];
-      const by = p.issuer ? ` issued by ${p.issuer}` : "";
-      // "… died intestate leaving behind … namely Mr.Madurai Muthu, Mr.Vembuli and Mrs.Annapoorani as his only legal heirs."
-      // names from this row, or from the other death / legal heir row of the same person
-      let heirs = heirNames(r, Y);
-      if(!heirs.length) others.some(x => (heirs = heirNames(x, Y)).length);
-      const leaving = heirs.length ? `leaving behind ${nameList(heirs)} as ${py.his} only legal heirs` : `leaving behind ${py.his} legal heirs`;
       const out = [];
-      if(isDeath) out.push(`Subsequently,${dod ? ` on ${dod},` : ""} ${Y}, died intestate ${leaving}. Whereas the Death Certificate${by} dated ${date} proves it.`);
-      if(isLH) out.push(`${isDeath || deathRowBefore ? "" : `Subsequently ${Y} died intestate ${leaving}. `}Whereas the ${lhName}${by} dated ${date} in the name of Late ${Y.replace(/^Late\s+/i,"")} proves it.`);
-      if(!out.length) out.push(`Whereas the ${r.desc} dated ${date} proves it.`);
-      // only a death certificate for this person: say the legal heir certificate was not produced
-      // (none listed, or the one listed is highlighted yellow as not produced)
-      if(isDeath && !isLH){
-        const lhRows = others.filter(x => LH_RE.test(x.desc));
-        if(!lhRows.length || lhRows.every(x => x.mark === "yellow"))
-          out.push(`Whereas the Legal Heir Certificate of Late ${Y.replace(/^Late\s+/i,"")} has not been produced for our perusal.`);
-      }
-      if(!lhRowLater) out.push(`After the death of Late ${Y.replace(/^Late\s+/i,"")} ${py.his} legal heirs became the joint owners of the said property${comp ? `, ${comp}` : ""}.`);
+      if(teller.id === r.id) out.push(`Subsequently,${dod ? ` on ${dod},` : ""} ${nm}, died intestate ${leaving}.`);
+      if(isDeath) out.push(`Whereas the Death Certificate${by} dated ${date} proves it.`);
+      if(isLH) out.push(`Whereas the ${lhName}${by} dated ${date} in the name of Late ${nm} proves it.`);
+      if(!isDeath && !isLH) out.push(`Whereas the ${r.desc} dated ${date} proves it.`);
+      // no legal heir certificate produced for this person (none listed, or the listed one highlighted as not produced)
+      if(isDeath && deathRows[0] && deathRows[0].id === r.id && !lhRows.some(x => x.mark !== "yellow") && !isLH)
+        out.push(`Whereas the Legal Heir Certificate of Late ${nm} has not been produced for our perusal.`);
+      if(last.id === r.id) out.push(`After the death of Late ${nm} ${pd.his} legal heirs became the joint owners of the said property${comp ? `, ${comp}` : ""}.`);
       return out.join(" ");
     }
     // "It appears that Mr.Marudhupandian has availed a loan from the M/s.INDO Star Capital Finance Ltd., and on the security he has mortgaged the above said Property with M/s.INDO Star Capital Finance Ltd., and he has executed a Memorandum of Deposit of Title Deeds dated 01.08.2017 and registered as Document No.4856 of 2017"
     case "mortgage": return `It appears that ${X} ${px.has} availed a loan from the ${Y} and on the security ${px.he} ${px.has} mortgaged the above said Property${ofProp ? "," + ofProp : ""} with ${Y} and ${px.he} ${px.has} executed a Memorandum of Deposit of Title Deeds dated ${date}${reg}.`;
     // "… and subsequently cancelled the same by a Cancellation of General Power of Attorney dated 08.02.2017 and registered as Document No.438 of 2017."
     case "cancellation": {
-      const cl = (r.desc.match(/((?:cancell?ation|revocation)\s+of\s+(?:the\s+)?(?:registered\s+)?[A-Za-z ]*?(?:deed|agreement|attorney|will|power|receipt|lease|deposit[A-Za-z ]*deeds?))\b/i)
+      const cl = (r.desc.match(/((?:cancell?ation|revocation)\s+of\s+(?:the\s+)?(?:registered\s+)?[A-Za-z ]*?(?:deed|agreement|power\s+of\s+attorney|attorney|will|power(?!\s+of\s+attorney)|receipt|lease|deposit[A-Za-z ]*deeds?))\b/i)
               || r.desc.match(/((?:cancell?ation|revocation)\s+deed|deed\s+of\s+cancell?ation)/i) || [])[1];
       const what = cl ? cl.replace(/\s+/g," ").replace(/\b([a-z])(\w*)/g, (m0, c, rest) => /^(of|the|for)$/i.test(m0) ? m0.toLowerCase() : c.toUpperCase() + rest) : "Cancellation Deed";
       const who = p.X || p.Y;
@@ -1248,7 +1288,15 @@ const SV_NOT_AREA = String.raw`(?![\d.,]*\s*(?:Sq|Cents?|Acres?|Ac\b|Hec|Grounds
 const SV_SEP = String.raw`(?:\s*,?\s*(?:measuring(?:\s+with)?(?:\s+an)?(?:\s+extent)?(?:\s+of)?|admeasuring|extent(?:\s+of)?|[-–—])?\s*)`;
 const SV_IN_DESC = new RegExp(String.raw`(${SV_LABEL}\s*\d[\dA-Za-z\/\-]*${SV_NOT_AREA}(?:\s*(?:,|&|and)\s*(?:${SV_LABEL}\s*)?\d[\dA-Za-z\/\-]*${SV_NOT_AREA})*(?:\s*\(?\s*Part\s*\)?)?(?:\s*,?\s*(?:bearing\s+)?Plot\s*No\.?\s*[\w\/\-]+)?(?:${SV_SEP}${SV_AREA})?)`, "i");
 function surveyOf(r){
-  if((r.survey || "").trim()) return trimScheduleAddress(r.survey.trim());
+  const col = (r.survey || "").trim();
+  if(col){
+    // only an extent in the survey column ("2400 Sq.ft."), the survey number written in the description
+    if(new RegExp("^" + SV_AREA + "\\s*,?\\s*$", "i").test(col)){
+      const m = String(r.desc || "").match(SV_IN_DESC);
+      if(m){ const head = m[1].replace(new RegExp(SV_SEP + SV_AREA + "[\\s,;]*$", "i"), "").replace(/[\s,;]+$/, "").trim(); if(head) return `${head} measuring with an extent of ${col.replace(/[\s,]+$/, "")}`; }
+    }
+    return trimScheduleAddress(col);
+  }
   const m = String(r.desc || "").match(SV_IN_DESC);
   if(!m) return "";
   let v = m[1].replace(/[\s,;]+$/, "").trim();
@@ -1279,11 +1327,35 @@ function docKey(r){
 const LH_CERT_RE = /legal\s*heir(?:ship)?\s*cert|legal\s*heirship(?!\s*[:\-–])|\bl\.?\s?h\.?\s?c\b|succession\s+certificate|family\s+member(?:ship)?\s+certificate|surviving\s+members?\s+certificate/i;
 // a legal heir certificate that was not produced (yellow) for someone whose death certificate is listed:
 // it is stated in that death paragraph ("… has not been produced for our perusal"), not as a paragraph of its own
+function isDeathCert(r){ const d = String(r.desc || ""); return /death\s*(?:cert|extract|register|record)/i.test(d) || (/\bdeath\b/i.test(d) && !LH_CERT_RE.test(d)); }
+// the person who died, as named on a death / legal heir row
+const DEAD_NAME = String.raw`(?:(?:Mr|Mrs|Ms|Miss|Dr|Thiru|Tmt|Selvi|Smt|Sri|Shri)\.?\s*)?(?!(?:Issued|Dated|Vide|Legal|Death|Certificate|Tahsildar|Government|Corporation|Municipality|DOD|Doc|Late|The|On)\b)[A-Z][\w.']*(?:\s+(?!(?:Issued|Dated|Vide|Legal|Death|Certificate|Tahsildar|Government|DOD|Doc|On|Died|Expired)\b)[A-Z][\w.']*){0,4}`;
+const TITLED_DEAD = String.raw`(?:Mr|Mrs|Ms|Miss|Dr|Thiru|Tmt|Selvi|Smt|Sri|Shri)\.?\s*[A-Z][\w.']*(?:\s+(?!(?:Issued|Dated|Vide|Legal|Death|Certificate|DOD|Doc|On|Died|Expired)\b)[A-Z][\w.']*){0,4}`;
+function deceasedOf(r){
+  const d0 = String(r.desc || "").split(/\b(?:legal\s*heirs?\s*[:\-–(]|legal\s*heirs?\s+(?:are|namely|viz)|leaving\s+behind|survived\s+by|namely|viz\.?)/i)[0];
+  const pats = [
+    new RegExp(String.raw`\b[Ll]ate\.?\s+(${DEAD_NAME})`),
+    new RegExp(String.raw`in\s+the\s+name\s+of\s+(?:[Ll]ate\.?\s+)?(${DEAD_NAME})`),
+    new RegExp(String.raw`(?:[Cc]ertificate|CERTIFICATE|\bL\.?\s?H\.?\s?C\.?)\s+(?:of|for)\s+(?:the\s+)?(?:[Ll]ate\.?\s+)?(${DEAD_NAME})`),
+    new RegExp(String.raw`\b(?:of|for)\s+(?:[Ll]ate\.?\s+)?(${TITLED_DEAD})`),
+    new RegExp(String.raw`(${TITLED_DEAD})\s*,?\s+(?:was\s+)?(?:died|expired|passed\s+away)`)
+  ];
+  for(const re of pats){ const m = d0.match(re); if(m) return m[1].replace(/[\s,.]+$/, "").trim(); }
+  return "";
+}
+// the same person written differently: "Mr.Jaganatha Naicker", "Late Jaganatha Naicker", "Mr.N.Jaganatha Naicker"
+function samePerson(a, b){
+  // whole words only, without titles and initials: "Mr.Jaganathan" is not "Mr.Jaganatha Naicker"
+  const k = v => String(v || "").replace(/\b(?:Late|Mr|Mrs|Ms|Miss|Dr|Thiru|Tmt|Smt|Selvi|Sri|Shri)\b\.?/gi, " ").replace(/[^A-Za-z]+/g, " ").trim().toLowerCase().split(" ").filter(w => w.length > 1);
+  const x = k(a), y = k(b);
+  if(!x.length || !y.length) return !x.length && !y.length;
+  const [sm, bg] = x.length <= y.length ? [x, y] : [y, x];
+  return sm.every(w => bg.includes(w)) && (sm.length === bg.length || sm.join("").length >= 6);
+}
 function lhFolded(r, rows){
   if(r.type !== "death" || r.mark !== "yellow" || !LH_CERT_RE.test(r.desc) || /death/i.test(r.desc)) return false;
-  const key = v => String(v||"").replace(/^Late\s+/i,"").replace(/\s+/g,"").toLowerCase();
-  const who = key(partiesOf(r.desc).Y);
-  return !!who && rows.some(x => x !== r && x.type === "death" && x.mark !== "red" && /death/i.test(x.desc) && !LH_CERT_RE.test(x.desc) && key(partiesOf(x.desc).Y) === who);
+  const who = deceasedOf(r) || partiesOf(r.desc).Y;
+  return !!who && rows.some(x => x !== r && x.type === "death" && x.mark !== "red" && isDeathCert(x) && samePerson(deceasedOf(x) || partiesOf(x.desc).Y, who));
 }
 function flowPlan(){
   const plan = []; let first = true; const seen = new Set();
@@ -1385,6 +1457,8 @@ function addBracketNotes(text, r){
       if(names.length && names.every(n => t.includes(n))) continue;
     }
     if(norm(t).includes(norm(inner))) continue;                                          // already in the paragraph
+    { const names = inner.match(new RegExp(PERSON_RE.source, "g")) || [];                   // "(Mrs.Geetha to Mr.Arun)": only the parties, already named
+      if(names.length >= 2 && names.every(n => t.includes(n)) && !inner.replace(new RegExp(PERSON_RE.source, "g"), "").replace(/\b(?:to|and|&|from|in\s+favou?r\s+of|favou?ring|by|with|vs\.?|versus)\b|[-–,\s]/gi, "").trim()) continue; }
     const dates = inner.match(/\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4}/g) || [];
     if(dates.length && dates.every(x => t.includes(x)) && inner.replace(/\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4}/g, "").trim().split(/\s+/).filter(Boolean).length <= 2) continue;   // "(DOD 31.08.2001)" already said
     // anchor: the words just before the bracket in the list (e.g. a name), longest match first
