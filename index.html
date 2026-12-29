@@ -596,9 +596,17 @@ function cleanDesc(s){
 
 // "Sale Deed & MODT …": the MODT is left out of the flow and the row is written for the other document
 const MODT_RE = /\b(?:modt|mod|memorandum\s+of\s+deposit(?:\s+of\s+title\s+deeds?)?|mortgage\s+deed|mortgage)\b/i;
-const OTHER_DOC_RE = /\b(sale\s+deed|sale\s+certificate|settlement|release|gift|partition|patta|power\s+of\s+attorney|gpa|agreement|will|certificate|declaration|rectification|exchange|lease|tax|receipt)\b/i;
+const OTHER_DOC_RE = /\b(sale\s+deed|conveyance|sale\s+certificate|settlement|release|gift|partition|patta|power\s+of\s+attorney|gpa|agreement|will|certificate|declaration|rectification|exchange|lease|tax|receipt)\b/i;
+// "… (Doc.No.6078/2009) MOD", "… MOD (Doc.No.…)", "(MOD)", "- MODT": a tag saying the deed was deposited, never part of a name.
+// A row that begins with the MODT itself ("MOD executed by …", "MODT Deed …") is the MODT and keeps it.
+const MOD_TAG_RE = /\s*[-–,;]?\s*[(\[]?\s*\b(?:modt|mod)\b\s*[)\]]?(?=\s*[,;.]?\s*$|\s*[-–,;(]|\s+(?:dated|vide)\b)/gi;
+function hasModTag(d){ d = String(d||""); return [...d.matchAll(MOD_TAG_RE)].some(m => d.slice(0, m.index).trim().length > 0); }
+function dropModTag(d){ d = String(d||""); return d.replace(MOD_TAG_RE, (m0, i) => d.slice(0, i).trim().length ? " " : m0).replace(/\s{2,}/g, " ").trim(); }
+// a row tagged MOD that is not itself a mortgage document: drafted as the deed it is
+function modTagOnly(d){ d = String(d||""); return hasModTag(d) && !/^\s*[(\[]?\s*(?:modt|mod|memorandum\s+of\s+deposit|mortgage|equitable\s+mortgage|deposit\s+of\s+title)/i.test(d) && !/\bmortgage\s+deed|memorandum\s+of\s+deposit|deposit\s+of\s+title\s+deeds?/i.test(dropModTag(d)); }
 function dropCombinedModt(d){
   d = String(d||"");
+  if(modTagOnly(d)) return dropModTag(d);
   if(!MODT_RE.test(d)) return d;
   const rest = d.replace(new RegExp(MODT_RE.source, "gi"), " ");
   if(!OTHER_DOC_RE.test(rest) || /^\s*(?:discharge|receipt)\b/i.test(d)) return d;         // an MODT on its own (or its discharge) stays
@@ -646,6 +654,8 @@ function detectType(d){
   if(/property tax|\btax\b/.test(s)) return "tax";
   if(/sale agreement|agreement for sale|agreement of sale/.test(s)) return "agreement";
   if(/sale deed|conveyance|sale certificate/.test(s)) return "sale";
+  // a deed only described by its parties ("Executed by A to in favour of B (Doc.No.…)"): conveyed to B
+  if(/(?:executed|sold)\s+by\s+.+\s(?:to\s+)?(?:and\s+)?in\s+favou?r\s+of\s/.test(s) && /doc(?:ument)?\.?\s*no/.test(s)) return "sale";
   return "generic";
 }
 
@@ -901,6 +911,7 @@ function partiesOf(d){
     const c = d.match(/(?:certificate|\bL\.?\s?H\.?\s?C\.?)\s+(?:of|for)\s+(?:the\s+)?(?:late\s+)?((?:Mr|Mrs|Ms|Miss|Dr|Thiru|Tmt|Selvi|Smt|Sri|Shri)\.?\s*.+?)(?=\s*\(|\s+issued\b|\s+vide\b|\s+dated\b|\s+who\b|\s*[-–,;:]|\s+(?:legal\s*heirs?|leaving|survived|namely|viz)\b|$)/i);
     if(c) Y = c[1].trim();
   }
+  X = dropModTag(X); Y = dropModTag(Y);
   return { X, Y, adj: adjWord, docno: dn ? `${adjWord ? adjWord + " " : ""}Document No.${dn[1]} of ${dn[2]}` : "", patta: pn?pn[1]:"", issuer: iss?iss[1].trim():"" };
 }
 // the holders of a patta, every one of them for a joint patta, with "(S/o …)" / "(W/o …)" kept as written:
