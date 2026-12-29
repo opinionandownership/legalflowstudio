@@ -605,6 +605,8 @@ function dropCombinedModt(d){
   return d
     .replace(/\s*(?:,|&|\+|\/|\band\b|\balong\s+with\b|\btogether\s+with\b|\bwith\b)\s*(?:the\s+)?(?:modt|mod|memorandum\s+of\s+deposit(?:\s+of\s+title\s+deeds?)?|mortgage(?:\s+deed)?)\b(?:\s*(?:deed|doc(?:ument)?\.?\s*no\.?\s*\d+\s*\/\s*\d{4}))*/gi, "")
     .replace(/^\s*(?:modt|mod|memorandum\s+of\s+deposit(?:\s+of\s+title\s+deeds?)?|mortgage(?:\s+deed)?)\b(?:\s*(?:deed|doc(?:ument)?\.?\s*no\.?\s*\d+\s*\/\s*\d{4}))*\s*(?:,|&|\+|\/|\band\b|\balong\s+with\b|\bwith\b|\btogether\s+with\b)\s*(?:the\s+)?/i, "")
+    // a bare "MOD" / "MODT" tag left on the row ("… (Doc.No.5908/2024) MOD", "(MOD)", "- MODT") is not part of any name
+    .replace(/\s*[-–,;]?\s*[(\[]?\s*\b(?:modt|mod)\b\s*[)\]]?(?=\s*[,;.]?\s*$|\s*[-–,;(]|\s+(?:dated|vide)\b)/gi, " ")
     .replace(/\s{2,}/g," ").trim();
 }
 function detectType(d){
